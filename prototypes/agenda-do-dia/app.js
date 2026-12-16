@@ -1,16 +1,23 @@
 /**
  * Lógica isolada da tela "Agenda do dia — Central de Operação do Píer"
  * (Protótipo somente leitura com dados 100% fictícios).
- * Mantém funções puras exportáveis para testes automatizados e vinculação DOM segura.
+ * Mantém funções puras exportáveis para testes automatizados e manipulação DOM acessível.
  */
 (function (root) {
   'use strict';
 
   var STATUS_META = {
-    confirmada: { label: 'Confirmada', className: 'status-badge--confirmada', symbol: '●' },
     em_embarque: { label: 'Em embarque', className: 'status-badge--em_embarque', symbol: '▶' },
-    pendente: { label: 'Pendente', className: 'status-badge--pendente', symbol: '▲' }
+    confirmada: { label: 'Confirmada', className: 'status-badge--confirmada', symbol: '●' },
+    pendente: { label: 'Pendente', className: 'status-badge--pendente', symbol: '▲' },
+    em_rota: { label: 'Em rota', className: 'status-badge--em_rota', symbol: '✓' }
   };
+
+  var PERIOD_DEFS = [
+    { key: 'manha', label: 'Manhã', windowLabel: '06:00 – 11:59' },
+    { key: 'tarde', label: 'Tarde', windowLabel: '12:00 – 17:59' },
+    { key: 'noite', label: 'Noite', windowLabel: '18:00 – 23:59' }
+  ];
 
   function normalizeText(value) {
     if (value === null || value === undefined) {
@@ -41,11 +48,23 @@
 
   function getShiftForTime(horario) {
     var minutes = parseTimeToMinutes(horario);
-    return minutes < 12 * 60 ? 'manha' : 'tarde';
+    if (minutes < 12 * 60) {
+      return 'manha';
+    }
+    if (minutes < 18 * 60) {
+      return 'tarde';
+    }
+    return 'noite';
   }
 
   function getShiftLabel(shift) {
-    return shift === 'manha' ? 'Manhã' : 'Tarde';
+    if (shift === 'manha') {
+      return 'Manhã';
+    }
+    if (shift === 'tarde') {
+      return 'Tarde';
+    }
+    return 'Noite';
   }
 
   function sortDeparturesByTime(departures) {
@@ -59,6 +78,36 @@
       }
       return String(a.id || '').localeCompare(String(b.id || ''));
     });
+  }
+
+  function isPastDeparture(item, referenceClock) {
+    if (!item || !referenceClock) {
+      return false;
+    }
+    var itemMin = parseTimeToMinutes(item.horario);
+    var refMin = parseTimeToMinutes(referenceClock);
+    if (itemMin === Number.MAX_SAFE_INTEGER || refMin === Number.MAX_SAFE_INTEGER) {
+      return false;
+    }
+    return itemMin < refMin;
+  }
+
+  function formatCountdown(departureTime, referenceClock) {
+    var depMin = parseTimeToMinutes(departureTime);
+    var refMin = parseTimeToMinutes(referenceClock);
+    if (depMin === Number.MAX_SAFE_INTEGER || refMin === Number.MAX_SAFE_INTEGER) {
+      return '';
+    }
+    var diff = depMin - refMin;
+    if (diff <= 0) {
+      return 'agora';
+    }
+    if (diff < 60) {
+      return 'em ' + diff + ' min';
+    }
+    var hours = Math.floor(diff / 60);
+    var mins = diff % 60;
+    return mins > 0 ? 'em ' + hours + 'h' + (mins < 10 ? '0' + mins : mins) : 'em ' + hours + 'h';
   }
 
   function filterDepartures(departures, filters) {
@@ -88,12 +137,15 @@
           [
             item.id,
             item.horario,
+            item.passeio,
             item.cliente,
             item.recursoNome,
             item.recursoTipoLabel,
             item.recursoCodigo,
-            item.passeio,
+            item.responsavel,
             item.pontoEncontro,
+            item.pendencia,
+            item.proximaAcao,
             item.observacao
           ].join(' ')
         );
@@ -105,13 +157,32 @@
     });
   }
 
+  function computeOccupancy(item) {
+    var pax = Math.max(0, Number(item && item.passageiros) || 0);
+    var cap = Math.max(0, Number(item && (item.capacidade || item.capacidadeFicticia)) || 0);
+    var vacancies = Math.max(0, cap - pax);
+    var pct = cap > 0 ? Math.min(100, Math.round((pax / cap) * 100)) : 0;
+    return {
+      passageiros: pax,
+      capacidade: cap,
+      vagas: vacancies,
+      percentual: pct,
+      lotado: cap > 0 && vacancies === 0
+    };
+  }
+
   function computeSummary(departures) {
     var list = Array.isArray(departures) ? departures : [];
     var summary = {
       total: list.length,
       embarcacoes: 0,
       veiculos: 0,
-      passageiros: 0
+      passageiros: 0,
+      capacidade: 0,
+      vagas: 0,
+      ocupacaoPct: 0,
+      pendentes: 0,
+      shifts: { manha: 0, tarde: 0, noite: 0 }
     };
 
     for (var i = 0; i < list.length; i += 1) {
@@ -121,96 +192,100 @@
       } else if (item.recursoTipo === 'veiculo') {
         summary.veiculos += 1;
       }
-      summary.passageiros += Number(item.passageiros) || 0;
+      var occ = computeOccupancy(item);
+      summary.passageiros += occ.passageiros;
+      summary.capacidade += occ.capacidade;
+      summary.vagas += occ.vagas;
+
+      if (item.status === 'pendente' || Boolean(item.pendencia && String(item.pendencia).trim())) {
+        summary.pendentes += 1;
+      }
+
+      var shift = item.turno || getShiftForTime(item.horario);
+      if (Object.prototype.hasOwnProperty.call(summary.shifts, shift)) {
+        summary.shifts[shift] += 1;
+      }
     }
+
+    summary.ocupacaoPct =
+      summary.capacidade > 0 ? Math.min(100, Math.round((summary.passageiros / summary.capacidade) * 100)) : 0;
 
     return summary;
   }
 
-  function computeStatusCounts(departures) {
-    var list = Array.isArray(departures) ? departures : [];
-    var counts = {
-      em_embarque: 0,
-      confirmada: 0,
-      pendente: 0
-    };
-    for (var i = 0; i < list.length; i += 1) {
-      var st = list[i].status;
-      if (Object.prototype.hasOwnProperty.call(counts, st)) {
-        counts[st] += 1;
+  function groupByPeriod(departures) {
+    var sorted = sortDeparturesByTime(departures);
+    var buckets = { manha: [], tarde: [], noite: [] };
+
+    for (var i = 0; i < sorted.length; i += 1) {
+      var item = sorted[i];
+      var shift = item.turno || getShiftForTime(item.horario);
+      if (buckets[shift]) {
+        buckets[shift].push(item);
+      } else {
+        buckets.noite.push(item);
       }
     }
-    return counts;
+
+    var groups = [];
+    for (var j = 0; j < PERIOD_DEFS.length; j += 1) {
+      var def = PERIOD_DEFS[j];
+      groups.push({
+        key: def.key,
+        label: def.label,
+        windowLabel: def.windowLabel,
+        items: buckets[def.key]
+      });
+    }
+    return groups;
   }
 
-  function computeShiftBreakdown(departures) {
-    var list = Array.isArray(departures) ? departures : [];
-    var breakdown = {
-      manha: { total: 0, passageiros: 0 },
-      tarde: { total: 0, passageiros: 0 }
-    };
-    for (var i = 0; i < list.length; i += 1) {
-      var item = list[i];
-      var bucket = (item.turno || getShiftForTime(item.horario)) === 'manha' ? 'manha' : 'tarde';
-      breakdown[bucket].total += 1;
-      breakdown[bucket].passageiros += Number(item.passageiros) || 0;
-    }
-    return breakdown;
-  }
-
-  function groupByLocation(departures) {
-    var list = Array.isArray(departures) ? departures : [];
-    var map = {};
-    var order = [];
-
-    for (var i = 0; i < list.length; i += 1) {
-      var item = list[i];
-      var loc = item.pontoEncontro || 'Ponto fictício não informado';
-      if (!map[loc]) {
-        map[loc] = {
-          location: loc,
-          departuresCount: 0,
-          passengers: 0,
-          hasBoarding: false
-        };
-        order.push(loc);
-      }
-      map[loc].departuresCount += 1;
-      map[loc].passengers += Number(item.passageiros) || 0;
-      if (item.status === 'em_embarque') {
-        map[loc].hasBoarding = true;
-      }
-    }
-
-    var result = [];
-    for (var j = 0; j < order.length; j += 1) {
-      result.push(map[order[j]]);
-    }
-
-    result.sort(function (a, b) {
-      if (b.departuresCount !== a.departuresCount) {
-        return b.departuresCount - a.departuresCount;
-      }
-      if (b.passengers !== a.passengers) {
-        return b.passengers - a.passengers;
-      }
-      return a.location.localeCompare(b.location);
-    });
-
-    return result;
-  }
-
-  function selectPriorityDeparture(departures) {
+  /**
+   * Seleciona a próxima saída estritamente >= ao horário simulado (nunca retorna saída passada).
+   * Prioriza saída em embarque dentro do horizonte atual/futuro; caso contrário, a mais próxima >= clock.
+   */
+  function selectNextDeparture(departures, referenceClock) {
     var sorted = sortDeparturesByTime(departures);
     if (sorted.length === 0) {
       return null;
     }
+
+    var refMin = referenceClock ? parseTimeToMinutes(referenceClock) : 0;
+    if (refMin === Number.MAX_SAFE_INTEGER) {
+      refMin = 0;
+    }
+
+    var upcoming = [];
     for (var i = 0; i < sorted.length; i += 1) {
-      if (sorted[i].status === 'em_embarque') {
-        return sorted[i];
+      var depMin = parseTimeToMinutes(sorted[i].horario);
+      if (depMin >= refMin && sorted[i].status !== 'em_rota') {
+        upcoming.push(sorted[i]);
       }
     }
-    return sorted[0];
+
+    if (upcoming.length === 0) {
+      return null;
+    }
+
+    for (var j = 0; j < upcoming.length; j += 1) {
+      if (upcoming[j].status === 'em_embarque') {
+        return upcoming[j];
+      }
+    }
+
+    return upcoming[0];
+  }
+
+  function getPendingExceptions(departures) {
+    var sorted = sortDeparturesByTime(departures);
+    var list = [];
+    for (var i = 0; i < sorted.length; i += 1) {
+      var item = sorted[i];
+      if (item.status === 'pendente' || Boolean(item.pendencia && String(item.pendencia).trim())) {
+        list.push(item);
+      }
+    }
+    return list;
   }
 
   function getStatusMeta(status) {
@@ -223,8 +298,11 @@
     }
     for (var i = 0; i < data.departures.length; i += 1) {
       var dep = data.departures[i];
-      if (!dep.horario || !dep.cliente || !dep.recursoNome || !dep.recursoTipo) {
-        return { valid: false, reason: 'Saída sem campos obrigatórios (horário, cliente ou recurso).' };
+      if (!dep.horario || !dep.cliente || !dep.recursoNome || !dep.recursoTipo || !dep.responsavel) {
+        return {
+          valid: false,
+          reason: 'Saída sem campos obrigatórios (horário, cliente, recurso ou responsável).'
+        };
       }
     }
     return { valid: true, reason: null };
@@ -250,123 +328,223 @@
     }
   }
 
-  function appendMobileLabel(doc, cell, labelText) {
-    var label = createEl(doc, 'span', 'cell-mobile-label', labelText);
-    label.setAttribute('aria-hidden', 'true');
-    cell.appendChild(label);
+  function buildStatusBadge(doc, status) {
+    var meta = getStatusMeta(status);
+    var badge = createEl(doc, 'span', 'status-badge ' + meta.className);
+    var icon = createEl(doc, 'span', 'status-badge__icon', meta.symbol);
+    icon.setAttribute('aria-hidden', 'true');
+    badge.appendChild(icon);
+    badge.appendChild(createEl(doc, 'span', '', meta.label));
+    return badge;
   }
 
-  function renderDepartureRow(doc, item, selectedId, onSelect) {
-    var isSelected = selectedId && item.id === selectedId;
-    var tr = doc.createElement('tr');
-    tr.setAttribute('role', 'row');
-    tr.setAttribute('data-departure-id', item.id || '');
-    tr.setAttribute('data-resource-type', item.recursoTipo || '');
-    tr.setAttribute('data-status', item.status || '');
-    tr.className =
-      'schedule-row schedule-row--' +
-      (item.status || 'default') +
-      (isSelected ? ' is-selected' : '');
+  function formatVacanciesText(occ) {
+    if (occ.lotado) {
+      return 'Lotado';
+    }
+    return occ.vagas === 1 ? '1 vaga' : occ.vagas + ' vagas';
+  }
 
-    if (typeof onSelect === 'function') {
-      tr.addEventListener('click', function () {
-        onSelect(item.id);
+  function renderNowMarker(doc, clock) {
+    var li = createEl(doc, 'li', 'now-marker');
+    li.setAttribute('data-now-marker', 'true');
+    li.setAttribute('aria-label', 'Horário simulado atual: ' + clock);
+    li.appendChild(createEl(doc, 'span', 'now-marker__pill', clock + ' · Agora'));
+    var line = createEl(doc, 'span', 'now-marker__line');
+    line.setAttribute('aria-hidden', 'true');
+    li.appendChild(line);
+    return li;
+  }
+
+  function renderDepartureCard(doc, item, options) {
+    var isSelected = Boolean(options.selectedId && item.id === options.selectedId);
+    var isNext = Boolean(options.nextDepartureId && item.id === options.nextDepartureId);
+    var isPast = isPastDeparture(item, options.referenceClock);
+    var occ = computeOccupancy(item);
+
+    var liClass = 'timeline-item timeline-item--' + (item.status || 'default');
+    if (isNext) {
+      liClass += ' timeline-item--next';
+    }
+    var li = createEl(doc, 'li', liClass);
+
+    var cardClass = 'departure-card departure-card--' + (item.status || 'default');
+    if (isNext) {
+      cardClass += ' departure-card--next';
+    }
+    if (isPast) {
+      cardClass += ' departure-card--past';
+    }
+    if (isSelected) {
+      cardClass += ' is-selected';
+    }
+
+    var btn = createEl(doc, 'button', cardClass);
+    btn.setAttribute('type', 'button');
+    btn.setAttribute('data-departure-id', item.id || '');
+    btn.setAttribute('data-resource-type', item.recursoTipo || '');
+    btn.setAttribute('data-status', item.status || '');
+    btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+
+    if (typeof options.onSelect === 'function') {
+      btn.addEventListener('click', function () {
+        options.onSelect(item.id, { openDrawer: true });
       });
     }
 
-    // Coluna 1: Horário
-    var thTime = createEl(doc, 'th', 'time-cell');
-    thTime.setAttribute('scope', 'row');
-    thTime.setAttribute('role', 'rowheader');
-    appendMobileLabel(doc, thTime, 'Horário');
+    // 1. Horário grande
+    var timeWrap = createEl(doc, 'span', 'dep-time');
+    timeWrap.appendChild(createEl(doc, 'strong', 'dep-time__value', item.horario));
+    timeWrap.appendChild(createEl(doc, 'span', 'dep-time__code', item.id));
+    btn.appendChild(timeWrap);
 
-    var selectBtn = createEl(doc, 'button', 'time-select-btn' + (isSelected ? ' is-selected' : ''));
-    selectBtn.setAttribute('type', 'button');
-    selectBtn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
-    selectBtn.setAttribute(
-      'aria-label',
-      'Consultar ficha da saída ' + item.horario + ' — ' + item.cliente
-    );
-    selectBtn.appendChild(createEl(doc, 'span', 'time-badge', item.horario));
-    if (typeof onSelect === 'function') {
-      selectBtn.addEventListener('click', function (event) {
-        if (event && typeof event.stopPropagation === 'function') {
-          event.stopPropagation();
-        }
-        onSelect(item.id);
-      });
+    // 2. Status com texto e ícone (+ etiqueta Próxima saída se aplicável)
+    var statusWrap = createEl(doc, 'span', 'dep-status');
+    statusWrap.appendChild(buildStatusBadge(doc, item.status));
+    if (isNext) {
+      statusWrap.appendChild(createEl(doc, 'span', 'next-tag', 'Próxima saída'));
+    } else if (isPast) {
+      statusWrap.appendChild(createEl(doc, 'span', 'past-tag', 'Horário decorrido'));
     }
-    thTime.appendChild(selectBtn);
+    btn.appendChild(statusWrap);
 
-    var timeMeta = createEl(doc, 'div', 'time-meta');
-    timeMeta.appendChild(createEl(doc, 'span', 'departure-id', item.id));
-    var shiftName = getShiftLabel(item.turno || getShiftForTime(item.horario));
-    timeMeta.appendChild(createEl(doc, 'span', 'shift-chip', shiftName));
-    thTime.appendChild(timeMeta);
-    tr.appendChild(thTime);
+    // 3. Passeio e cliente
+    var headingWrap = createEl(doc, 'span', 'dep-heading');
+    headingWrap.appendChild(createEl(doc, 'strong', 'dep-tour', item.passeio || 'Roteiro operacional'));
+    headingWrap.appendChild(createEl(doc, 'span', 'dep-client', item.cliente));
+    btn.appendChild(headingWrap);
 
-    // Coluna 2: Cliente fictício
-    var tdClient = createEl(doc, 'td');
-    tdClient.setAttribute('role', 'cell');
-    appendMobileLabel(doc, tdClient, 'Cliente (fictício)');
-    tdClient.appendChild(createEl(doc, 'div', 'cell-primary', item.cliente));
-    var paxLabel = item.passageiros === 1 ? '1 passageiro fictício' : item.passageiros + ' passageiros fictícios';
-    tdClient.appendChild(createEl(doc, 'div', 'cell-secondary', paxLabel));
-    tr.appendChild(tdClient);
-
-    // Coluna 3: Embarcação / Veículo fictício
-    var tdResource = createEl(doc, 'td');
-    tdResource.setAttribute('role', 'cell');
-    appendMobileLabel(doc, tdResource, 'Embarcação / Veículo (fictício)');
-    var badgeClass =
-      item.recursoTipo === 'embarcacao'
-        ? 'resource-badge resource-badge--embarcacao'
-        : 'resource-badge resource-badge--veiculo';
-    var typeLabel = item.recursoTipoLabel || (item.recursoTipo === 'embarcacao' ? 'Embarcação' : 'Veículo');
-    var resourceBadge = createEl(doc, 'span', badgeClass);
-    var resIcon = createEl(
+    // 4. Embarcação/veículo
+    var resourceWrap = createEl(doc, 'span', 'dep-resource');
+    var resTypeLabel = item.recursoTipoLabel || (item.recursoTipo === 'embarcacao' ? 'Embarcação' : 'Veículo');
+    var resTag = createEl(
       doc,
       'span',
-      'resource-badge__icon resource-badge__icon--' + (item.recursoTipo === 'embarcacao' ? 'sea' : 'land'),
-      ''
+      'resource-tag resource-tag--' + (item.recursoTipo === 'embarcacao' ? 'embarcacao' : 'veiculo'),
+      resTypeLabel
     );
-    resIcon.setAttribute('aria-hidden', 'true');
-    resourceBadge.appendChild(resIcon);
-    resourceBadge.appendChild(createEl(doc, 'span', '', typeLabel));
-    tdResource.appendChild(resourceBadge);
-    tdResource.appendChild(createEl(doc, 'div', 'cell-primary', item.recursoNome));
+    resourceWrap.appendChild(resTag);
+    resourceWrap.appendChild(createEl(doc, 'span', 'dep-resource__name', item.recursoNome));
     if (item.recursoCodigo) {
-      tdResource.appendChild(createEl(doc, 'div', 'cell-secondary cell-code', 'Código: ' + item.recursoCodigo));
+      resourceWrap.appendChild(createEl(doc, 'span', 'dep-resource__code', item.recursoCodigo));
     }
-    tr.appendChild(tdResource);
+    btn.appendChild(resourceWrap);
 
-    // Coluna 4: Passeio e ponto de encontro
-    var tdTour = createEl(doc, 'td');
-    tdTour.setAttribute('role', 'cell');
-    appendMobileLabel(doc, tdTour, 'Passeio & Ponto de encontro');
-    tdTour.appendChild(createEl(doc, 'div', 'cell-primary', item.passeio || 'Roteiro fictício'));
-    if (item.pontoEncontro) {
-      tdTour.appendChild(createEl(doc, 'div', 'pier-location-tag', item.pontoEncontro));
+    // 5. Responsável
+    var ownerWrap = createEl(doc, 'span', 'dep-owner');
+    ownerWrap.appendChild(createEl(doc, 'span', 'dep-owner__prefix', 'Resp.: '));
+    ownerWrap.appendChild(createEl(doc, 'span', 'dep-owner__name', item.responsavel));
+    btn.appendChild(ownerWrap);
+
+    // 6. Ocupação/capacidade com barra e vagas
+    var occWrap = createEl(doc, 'span', 'dep-occupancy');
+    occWrap.appendChild(createEl(doc, 'span', 'occ-numbers', occ.passageiros + '/' + occ.capacidade));
+    var track = createEl(doc, 'span', 'occ-track');
+    track.setAttribute('aria-hidden', 'true');
+    var fill = createEl(doc, 'span', 'occ-fill' + (occ.lotado ? ' occ-fill--full' : ''));
+    if (fill.style) {
+      fill.style.width = occ.percentual + '%';
     }
-    if (item.observacao) {
-      tdTour.appendChild(createEl(doc, 'div', 'cell-note', item.observacao));
+    track.appendChild(fill);
+    occWrap.appendChild(track);
+    occWrap.appendChild(
+      createEl(doc, 'span', 'occ-vacancies' + (occ.lotado ? ' occ-vacancies--full' : ''), formatVacanciesText(occ))
+    );
+    btn.appendChild(occWrap);
+
+    // 7. Ponto de encontro
+    var locWrap = createEl(doc, 'span', 'dep-location');
+    var locPin = createEl(doc, 'span', 'dep-location__icon', '◉');
+    locPin.setAttribute('aria-hidden', 'true');
+    locWrap.appendChild(locPin);
+    locWrap.appendChild(createEl(doc, 'span', 'dep-location__text', item.pontoEncontro || 'Píer Central'));
+    btn.appendChild(locWrap);
+
+    // 8. Pendência e próxima ação (quando aplicável)
+    var hasPending = Boolean(item.pendencia && String(item.pendencia).trim());
+    var hasAction = Boolean(item.proximaAcao && String(item.proximaAcao).trim());
+    if (hasPending || hasAction) {
+      var alertWrap = createEl(
+        doc,
+        'span',
+        'dep-alert ' + (hasPending ? 'dep-alert--pending' : 'dep-alert--action')
+      );
+      if (hasPending) {
+        alertWrap.appendChild(createEl(doc, 'span', 'dep-alert__pending', 'Pendência: ' + item.pendencia));
+      }
+      if (hasAction) {
+        alertWrap.appendChild(createEl(doc, 'span', 'dep-alert__action', 'Próxima ação: ' + item.proximaAcao));
+      }
+      btn.appendChild(alertWrap);
     }
-    tr.appendChild(tdTour);
 
-    // Coluna 5: Status
-    var tdStatus = createEl(doc, 'td', 'status-cell');
-    tdStatus.setAttribute('role', 'cell');
-    appendMobileLabel(doc, tdStatus, 'Status');
-    var statusMeta = getStatusMeta(item.status);
-    var statusBadge = createEl(doc, 'span', 'status-badge ' + statusMeta.className);
-    var statusDot = createEl(doc, 'span', 'status-badge__dot', statusMeta.symbol);
-    statusDot.setAttribute('aria-hidden', 'true');
-    statusBadge.appendChild(statusDot);
-    statusBadge.appendChild(createEl(doc, 'span', '', statusMeta.label));
-    tdStatus.appendChild(statusBadge);
-    tr.appendChild(tdStatus);
+    li.appendChild(btn);
+    return li;
+  }
 
-    return tr;
+  function renderTimeline(doc, container, departures, options) {
+    if (!container) {
+      return;
+    }
+    clearChildren(container);
+
+    var groups = groupByPeriod(departures);
+    var refClock = options.referenceClock || '';
+    var refMin = refClock ? parseTimeToMinutes(refClock) : Number.MAX_SAFE_INTEGER;
+    var refShift = refClock ? getShiftForTime(refClock) : '';
+
+    for (var i = 0; i < groups.length; i += 1) {
+      var group = groups[i];
+      if (!group.items.length) {
+        continue;
+      }
+
+      var section = createEl(doc, 'section', 'period-group');
+      section.setAttribute('data-period-group', group.key);
+      var headingId = 'period-heading-' + group.key;
+      section.setAttribute('aria-labelledby', headingId);
+
+      var header = createEl(doc, 'div', 'period-group__header');
+      var titleWrap = createEl(doc, 'div', 'period-group__title-wrap');
+      var h3 = createEl(doc, 'h3', 'period-group__title', group.label);
+      h3.id = headingId;
+      titleWrap.appendChild(h3);
+      titleWrap.appendChild(createEl(doc, 'span', 'period-group__window', group.windowLabel));
+      header.appendChild(titleWrap);
+
+      var groupSummary = computeSummary(group.items);
+      var countWord = groupSummary.total === 1 ? 'saída' : 'saídas';
+      header.appendChild(
+        createEl(
+          doc,
+          'span',
+          'period-group__meta',
+          groupSummary.total + ' ' + countWord + ' · ' + groupSummary.passageiros + '/' + groupSummary.capacidade + ' pax'
+        )
+      );
+      section.appendChild(header);
+
+      var ol = createEl(doc, 'ol', 'timeline-list');
+      var insertedNowMarker = false;
+      var shouldInsertNow = Boolean(refClock && group.key === refShift);
+
+      for (var j = 0; j < group.items.length; j += 1) {
+        var item = group.items[j];
+        var itemMin = parseTimeToMinutes(item.horario);
+        if (shouldInsertNow && !insertedNowMarker && itemMin >= refMin) {
+          ol.appendChild(renderNowMarker(doc, refClock));
+          insertedNowMarker = true;
+        }
+        ol.appendChild(renderDepartureCard(doc, item, options));
+      }
+
+      if (shouldInsertNow && !insertedNowMarker) {
+        ol.appendChild(renderNowMarker(doc, refClock));
+      }
+
+      section.appendChild(ol);
+      container.appendChild(section);
+    }
   }
 
   function renderInspector(doc, container, item) {
@@ -387,218 +565,184 @@
       return;
     }
 
-    var statusMeta = getStatusMeta(item.status);
-    var topRow = createEl(doc, 'div', 'inspector-top');
-    var timeWrap = createEl(doc, 'div', 'inspector-time-wrap');
-    timeWrap.appendChild(createEl(doc, 'strong', 'inspector-time', item.horario));
-    timeWrap.appendChild(createEl(doc, 'span', 'inspector-id', item.id));
-    topRow.appendChild(timeWrap);
+    var occ = computeOccupancy(item);
 
-    var stBadge = createEl(doc, 'span', 'status-badge ' + statusMeta.className);
-    var stDot = createEl(doc, 'span', 'status-badge__dot', statusMeta.symbol);
-    stDot.setAttribute('aria-hidden', 'true');
-    stBadge.appendChild(stDot);
-    stBadge.appendChild(createEl(doc, 'span', '', statusMeta.label));
-    topRow.appendChild(stBadge);
-    container.appendChild(topRow);
+    var top = createEl(doc, 'div', 'inspector-top');
+    var timeBlock = createEl(doc, 'div', 'inspector-time-block');
+    timeBlock.appendChild(createEl(doc, 'strong', 'inspector-time', item.horario));
+    timeBlock.appendChild(createEl(doc, 'span', 'inspector-id', item.id));
+    top.appendChild(timeBlock);
+    top.appendChild(buildStatusBadge(doc, item.status));
+    container.appendChild(top);
 
-    container.appendChild(createEl(doc, 'h3', 'inspector-tour', item.passeio || 'Roteiro fictício'));
+    container.appendChild(createEl(doc, 'h3', 'inspector-tour', item.passeio || 'Roteiro operacional'));
+    container.appendChild(createEl(doc, 'p', 'inspector-client', item.cliente));
 
-    var list = createEl(doc, 'dl', 'inspector-dl');
+    var hasPending = Boolean(item.pendencia && String(item.pendencia).trim());
+    var hasAction = Boolean(item.proximaAcao && String(item.proximaAcao).trim());
+    if (hasPending || hasAction) {
+      var alertBox = createEl(
+        doc,
+        'div',
+        'inspector-alert-box' + (!hasPending ? ' inspector-alert-box--action-only' : '')
+      );
+      if (hasPending) {
+        alertBox.appendChild(createEl(doc, 'span', 'inspector-alert-box__label', 'Pendência aberta'));
+        alertBox.appendChild(createEl(doc, 'p', 'inspector-alert-box__text', item.pendencia));
+      }
+      if (hasAction) {
+        alertBox.appendChild(createEl(doc, 'span', 'inspector-alert-box__label', 'Próxima ação'));
+        alertBox.appendChild(createEl(doc, 'p', 'inspector-alert-box__text', item.proximaAcao));
+      }
+      container.appendChild(alertBox);
+    }
 
-    function addField(label, value, extraClass) {
+    var occBox = createEl(doc, 'div', 'inspector-occupancy');
+    var occTop = createEl(doc, 'div', 'inspector-occupancy__top');
+    occTop.appendChild(
+      createEl(doc, 'strong', '', occ.passageiros + ' / ' + occ.capacidade + ' passageiros (' + occ.percentual + '%)')
+    );
+    occTop.appendChild(createEl(doc, 'span', '', formatVacanciesText(occ)));
+    occBox.appendChild(occTop);
+
+    var occTrack = createEl(doc, 'div', 'inspector-occupancy__track');
+    occTrack.setAttribute('aria-hidden', 'true');
+    var occFill = createEl(doc, 'div', 'inspector-occupancy__fill' + (occ.lotado ? ' inspector-occupancy__fill--full' : ''));
+    if (occFill.style) {
+      occFill.style.width = occ.percentual + '%';
+    }
+    occTrack.appendChild(occFill);
+    occBox.appendChild(occTrack);
+    container.appendChild(occBox);
+
+    var dl = createEl(doc, 'dl', 'inspector-dl');
+    function addRow(label, value) {
       var row = createEl(doc, 'div', 'inspector-dl__row');
       row.appendChild(createEl(doc, 'dt', 'inspector-dl__label', label));
-      row.appendChild(createEl(doc, 'dd', 'inspector-dl__value' + (extraClass ? ' ' + extraClass : ''), value));
-      list.appendChild(row);
+      row.appendChild(createEl(doc, 'dd', 'inspector-dl__value', value));
+      dl.appendChild(row);
     }
 
-    addField('Cliente (fictício)', item.cliente);
-    addField(
-      item.recursoTipo === 'embarcacao' ? 'Embarcação (fictícia)' : 'Veículo (fictício)',
-      item.recursoNome + (item.recursoCodigo ? ' (' + item.recursoCodigo + ')' : '')
+    var resLabel = item.recursoTipo === 'embarcacao' ? 'Embarcação' : 'Veículo';
+    addRow(resLabel, item.recursoNome + (item.recursoCodigo ? ' (' + item.recursoCodigo + ')' : ''));
+    addRow('Responsável', item.responsavel);
+    addRow('Ponto de encontro', item.pontoEncontro || 'Não informado');
+    addRow(
+      'Turno e janela de embarque',
+      getShiftLabel(item.turno || getShiftForTime(item.horario)) +
+        (item.embarqueJanela ? ' • ' + item.embarqueJanela : '')
     );
-    addField('Deck / Ponto de encontro', item.pontoEncontro || 'Não informado');
-    if (item.embarqueJanela) {
-      addField('Janela de embarque', item.embarqueJanela + ' (' + getShiftLabel(item.turno || getShiftForTime(item.horario)) + ')');
-    }
-
-    var paxText = item.capacidadeFicticia
-      ? item.passageiros + ' de ' + item.capacidadeFicticia + ' lugares fictícios'
-      : item.passageiros + ' passageiros fictícios';
-    addField('Ocupação fictícia', paxText);
-
-    container.appendChild(list);
-
-    if (item.capacidadeFicticia && item.capacidadeFicticia > 0) {
-      var pct = Math.min(100, Math.round((Number(item.passageiros || 0) / Number(item.capacidadeFicticia)) * 100));
-      var meterWrap = createEl(doc, 'div', 'occupancy-meter');
-      var meterHead = createEl(doc, 'div', 'occupancy-meter__head');
-      meterHead.appendChild(createEl(doc, 'span', '', 'Lotação simulada'));
-      meterHead.appendChild(createEl(doc, 'strong', '', pct + '%'));
-      meterWrap.appendChild(meterHead);
-
-      var track = createEl(doc, 'div', 'progress-track');
-      track.setAttribute('aria-hidden', 'true');
-      var fill = createEl(doc, 'div', 'progress-fill progress-fill--occupancy');
-      if (fill.style) {
-        fill.style.width = pct + '%';
-      }
-      track.appendChild(fill);
-      meterWrap.appendChild(track);
-      container.appendChild(meterWrap);
-    }
+    container.appendChild(dl);
 
     if (item.observacao) {
-      var noteBox = createEl(doc, 'div', 'inspector-note');
-      noteBox.appendChild(createEl(doc, 'span', 'inspector-note__label', 'Observação operacional'));
-      noteBox.appendChild(createEl(doc, 'p', 'inspector-note__text', item.observacao));
-      container.appendChild(noteBox);
+      var note = createEl(doc, 'div', 'inspector-note');
+      note.appendChild(createEl(doc, 'span', 'inspector-note__label', 'Observação operacional'));
+      note.appendChild(createEl(doc, 'p', 'inspector-note__text', item.observacao));
+      container.appendChild(note);
     }
   }
 
-  function renderPierLocations(doc, listEl, groupedLocations, totalFiltered) {
+  function renderNextCallout(elements, nextItem, referenceClock) {
+    if (!elements.nextCard) {
+      return;
+    }
+    if (!nextItem) {
+      elements.nextCard.classList.toggle('is-none', true);
+      if (elements.nextKicker) {
+        elements.nextKicker.textContent = 'Próxima saída';
+      }
+      if (elements.nextEta) {
+        elements.nextEta.textContent = 'Após ' + (referenceClock || '--:--');
+      }
+      if (elements.nextTime) {
+        elements.nextTime.textContent = '--:--';
+      }
+      if (elements.nextHeading) {
+        elements.nextHeading.textContent = 'Nenhuma próxima saída após ' + (referenceClock || 'o horário atual');
+      }
+      if (elements.nextMeta) {
+        elements.nextMeta.textContent = 'Todas as saídas neste filtro já decorreram ou não há correspondências.';
+      }
+      if (elements.nextFocusBtn) {
+        elements.nextFocusBtn.hidden = true;
+        elements.nextFocusBtn.setAttribute('data-focus-departure', '');
+      }
+      return;
+    }
+
+    elements.nextCard.classList.toggle('is-none', false);
+    var eta = formatCountdown(nextItem.horario, referenceClock);
+    var statusLabel = getStatusMeta(nextItem.status).label;
+    if (elements.nextKicker) {
+      elements.nextKicker.textContent =
+        nextItem.status === 'em_embarque' ? 'Próxima saída • Em embarque' : 'Próxima saída programada';
+    }
+    if (elements.nextEta) {
+      elements.nextEta.textContent = eta ? eta + ' • ' + statusLabel : statusLabel;
+    }
+    if (elements.nextTime) {
+      elements.nextTime.textContent = nextItem.horario;
+    }
+    if (elements.nextHeading) {
+      elements.nextHeading.textContent = nextItem.passeio + ' — ' + nextItem.cliente;
+    }
+    if (elements.nextMeta) {
+      var occ = computeOccupancy(nextItem);
+      elements.nextMeta.textContent =
+        nextItem.recursoNome +
+        ' • ' +
+        nextItem.responsavel +
+        ' • ' +
+        nextItem.pontoEncontro +
+        ' • ' +
+        occ.passageiros +
+        '/' +
+        occ.capacidade +
+        ' pax';
+    }
+    if (elements.nextFocusBtn) {
+      elements.nextFocusBtn.hidden = false;
+      elements.nextFocusBtn.setAttribute('data-focus-departure', nextItem.id);
+    }
+  }
+
+  function renderExceptionsCallout(doc, listEl, exceptions, onSelect) {
     if (!listEl) {
       return;
     }
     clearChildren(listEl);
 
-    if (!groupedLocations.length) {
+    if (!exceptions.length) {
       listEl.appendChild(
-        createEl(doc, 'li', 'location-list__empty', 'Nenhum deck ou ponto de encontro no filtro atual.')
+        createEl(doc, 'li', 'exceptions-empty', 'Nenhuma pendência aberta no filtro atual.')
       );
       return;
     }
 
-    var denominator = totalFiltered > 0 ? totalFiltered : 1;
-    for (var i = 0; i < groupedLocations.length; i += 1) {
-      var entry = groupedLocations[i];
-      var li = createEl(
-        doc,
-        'li',
-        'location-item' + (entry.hasBoarding ? ' location-item--boarding' : '')
+    for (var i = 0; i < exceptions.length; i += 1) {
+      var item = exceptions[i];
+      var li = createEl(doc, 'li', '');
+      var chip = createEl(doc, 'button', 'exception-chip');
+      chip.setAttribute('type', 'button');
+      chip.setAttribute('data-exception-id', item.id);
+      chip.appendChild(createEl(doc, 'span', 'exception-chip__time', item.horario));
+      chip.appendChild(
+        createEl(
+          doc,
+          'span',
+          'exception-chip__text',
+          item.recursoNome + ' — ' + (item.pendencia || 'Pendente')
+        )
       );
-
-      var top = createEl(doc, 'div', 'location-item__top');
-      top.appendChild(createEl(doc, 'span', 'location-item__name', entry.location));
-      var countLabel = entry.departuresCount === 1 ? '1 saída' : entry.departuresCount + ' saídas';
-      top.appendChild(
-        createEl(doc, 'span', 'location-item__meta', countLabel + ' • ' + entry.passengers + ' pax')
-      );
-      li.appendChild(top);
-
-      var track = createEl(doc, 'div', 'progress-track progress-track--thin');
-      track.setAttribute('aria-hidden', 'true');
-      var fill = createEl(
-        doc,
-        'div',
-        'progress-fill ' + (entry.hasBoarding ? 'progress-fill--boarding' : 'progress-fill--location')
-      );
-      var pct = Math.max(12, Math.round((entry.departuresCount / denominator) * 100));
-      if (fill.style) {
-        fill.style.width = pct + '%';
-      }
-      track.appendChild(fill);
-      li.appendChild(track);
-
+      (function (depId) {
+        chip.addEventListener('click', function () {
+          if (typeof onSelect === 'function') {
+            onSelect(depId, { openDrawer: true, focusDepartureCard: true });
+          }
+        });
+      })(item.id);
+      li.appendChild(chip);
       listEl.appendChild(li);
-    }
-  }
-
-  function renderSpotlight(elements, item, hasFilters) {
-    if (!elements.spotlightCard) {
-      return;
-    }
-    if (!item) {
-      elements.spotlightCard.classList.toggle('is-empty', true);
-      if (elements.spotlightKicker) {
-        elements.spotlightKicker.textContent = 'Sem saídas no filtro';
-      }
-      if (elements.spotlightId) {
-        elements.spotlightId.textContent = '--';
-      }
-      if (elements.spotlightTime) {
-        elements.spotlightTime.textContent = '--:--';
-      }
-      if (elements.spotlightWindow) {
-        elements.spotlightWindow.textContent = 'Ajuste os filtros abaixo';
-      }
-      if (elements.spotlightHeading) {
-        elements.spotlightHeading.textContent = 'Nenhuma saída corresponde à busca atual';
-      }
-      if (elements.spotlightClient) {
-        elements.spotlightClient.textContent = 'Limpe os filtros para retomar a visão completa da operação do píer.';
-      }
-      if (elements.spotlightResource) {
-        elements.spotlightResource.textContent = 'Filtro ativo';
-      }
-      if (elements.spotlightLocation) {
-        elements.spotlightLocation.textContent = '0 resultados';
-      }
-      if (elements.spotlightNote) {
-        elements.spotlightNote.textContent = '';
-      }
-      return;
-    }
-
-    elements.spotlightCard.classList.toggle('is-empty', false);
-    var isBoarding = item.status === 'em_embarque';
-    elements.spotlightCard.classList.toggle('is-boarding', isBoarding);
-
-    if (elements.spotlightKicker) {
-      if (isBoarding) {
-        elements.spotlightKicker.textContent = 'Embarque em andamento agora';
-      } else {
-        elements.spotlightKicker.textContent = hasFilters ? 'Próxima saída no filtro' : 'Próxima saída programada';
-      }
-    }
-    if (elements.spotlightId) {
-      elements.spotlightId.textContent = item.id + ' • ' + getStatusMeta(item.status).label;
-    }
-    if (elements.spotlightTime) {
-      elements.spotlightTime.textContent = item.horario;
-    }
-    if (elements.spotlightWindow) {
-      elements.spotlightWindow.textContent = item.embarqueJanela
-        ? 'Janela ' + item.embarqueJanela
-        : getShiftLabel(item.turno || getShiftForTime(item.horario));
-    }
-    if (elements.spotlightHeading) {
-      elements.spotlightHeading.textContent = item.passeio || 'Roteiro fictício';
-    }
-    if (elements.spotlightClient) {
-      elements.spotlightClient.textContent =
-        item.cliente + ' • ' + item.passageiros + ' passageiros fictícios';
-    }
-    if (elements.spotlightResource) {
-      elements.spotlightResource.textContent =
-        item.recursoNome + (item.recursoCodigo ? ' (' + item.recursoCodigo + ')' : '');
-    }
-    if (elements.spotlightLocation) {
-      elements.spotlightLocation.textContent = item.pontoEncontro || 'Píer fictício';
-    }
-    if (elements.spotlightNote) {
-      elements.spotlightNote.textContent = item.observacao || '';
-    }
-  }
-
-  function renderStatusSummary(doc, container, statusCounts) {
-    if (!container) {
-      return;
-    }
-    clearChildren(container);
-
-    var defs = [
-      { key: 'em_embarque', label: 'em embarque', cls: 'status-mini--em_embarque' },
-      { key: 'confirmada', label: 'confirmadas', cls: 'status-mini--confirmada' },
-      { key: 'pendente', label: 'pendentes', cls: 'status-mini--pendente' }
-    ];
-
-    for (var i = 0; i < defs.length; i += 1) {
-      var def = defs[i];
-      var count = statusCounts[def.key] || 0;
-      var chip = createEl(doc, 'span', 'status-mini ' + def.cls, count + ' ' + def.label);
-      container.appendChild(chip);
     }
   }
 
@@ -612,15 +756,20 @@
       throw new Error(validation.reason);
     }
 
-    var priorityInitial = selectPriorityDeparture(data.departures);
+    var referenceClock = data.operationalClock || '09:10';
+    var nextInitial = selectNextDeparture(data.departures, referenceClock);
+    var sortedAll = sortDeparturesByTime(data.departures);
 
     var state = {
       query: '',
       resourceType: 'todos',
       shift: 'todos',
       status: 'todos',
-      selectedId: priorityInitial ? priorityInitial.id : null
+      selectedId: nextInitial ? nextInitial.id : sortedAll[0] ? sortedAll[0].id : null
     };
+
+    var currentFiltered = [];
+    var lastDrawerTrigger = null;
 
     var elements = {
       environmentBadge: doc.getElementById('environment-badge'),
@@ -628,39 +777,41 @@
       dateLabel: doc.getElementById('agenda-date-label'),
       pierClockLabel: doc.getElementById('pier-clock-label'),
       pierConditionLabel: doc.getElementById('pier-condition-label'),
+      timelineClockNote: doc.getElementById('timeline-clock-note'),
       visibleCountPill: doc.getElementById('visible-count-pill'),
-      kpiTotal: doc.getElementById('kpi-total'),
-      kpiTotalHint: doc.getElementById('kpi-total-hint'),
-      kpiEmbarcacoes: doc.getElementById('kpi-embarcacoes'),
-      kpiVeiculos: doc.getElementById('kpi-veiculos'),
-      kpiPassageiros: doc.getElementById('kpi-passageiros'),
-      kpiPassageirosHint: doc.getElementById('kpi-passageiros-hint'),
-      spotlightCard: doc.getElementById('spotlight-card'),
-      spotlightKicker: doc.getElementById('spotlight-kicker'),
-      spotlightId: doc.getElementById('spotlight-id'),
-      spotlightTime: doc.getElementById('spotlight-time'),
-      spotlightWindow: doc.getElementById('spotlight-window'),
-      spotlightHeading: doc.getElementById('spotlight-heading'),
-      spotlightClient: doc.getElementById('spotlight-client'),
-      spotlightResource: doc.getElementById('spotlight-resource'),
-      spotlightLocation: doc.getElementById('spotlight-location'),
-      spotlightNote: doc.getElementById('spotlight-note'),
+      summaryDepartures: doc.getElementById('summary-departures'),
+      summaryShifts: doc.getElementById('summary-shifts'),
+      summaryFleet: doc.getElementById('summary-fleet'),
+      summaryOccupancy: doc.getElementById('summary-occupancy'),
+      summarySeats: doc.getElementById('summary-seats'),
+      summaryPendingBox: doc.getElementById('summary-pending-box'),
+      summaryPending: doc.getElementById('summary-pending'),
+      summaryPendingSub: doc.getElementById('summary-pending-sub'),
+      nextCard: doc.getElementById('next-departure-card'),
+      nextKicker: doc.getElementById('next-departure-kicker'),
+      nextEta: doc.getElementById('next-departure-eta'),
+      nextTime: doc.getElementById('next-departure-time'),
+      nextHeading: doc.getElementById('next-departure-heading'),
+      nextMeta: doc.getElementById('next-departure-meta'),
+      nextFocusBtn: doc.getElementById('next-departure-focus-btn'),
+      exceptionsList: doc.getElementById('exceptions-list'),
+      quickPendingFilterBtn: doc.getElementById('quick-pending-filter-btn'),
       searchInput: doc.getElementById('search-input'),
-      statusFilter: doc.getElementById('status-filter'),
-      resourceButtons: doc.querySelectorAll('[data-resource-filter]'),
       shiftButtons: doc.querySelectorAll('[data-shift-filter]'),
+      resourceButtons: doc.querySelectorAll('[data-resource-filter]'),
+      statusButtons: doc.querySelectorAll('[data-status-filter]'),
       resetFiltersBtn: doc.getElementById('reset-filters-btn'),
       emptyResetBtn: doc.getElementById('empty-reset-btn'),
-      statusCountsSummary: doc.getElementById('status-counts-summary'),
-      tableWrapper: doc.getElementById('table-wrapper'),
-      tbody: doc.getElementById('departures-tbody'),
+      timelineContainer: doc.getElementById('timeline-container'),
       emptyState: doc.getElementById('empty-state'),
+      detailPanel: doc.getElementById('detail-panel'),
+      detailBackdrop: doc.getElementById('detail-backdrop'),
+      detailCloseBtn: doc.getElementById('detail-close-btn'),
       inspectorBody: doc.getElementById('inspector-body'),
-      pierLocationsList: doc.getElementById('pier-locations-list'),
-      shiftMorningMeta: doc.getElementById('shift-morning-meta'),
-      shiftAfternoonMeta: doc.getElementById('shift-afternoon-meta'),
-      shiftMorningBar: doc.getElementById('shift-morning-bar'),
-      shiftAfternoonBar: doc.getElementById('shift-afternoon-bar')
+      navScopeNotice: doc.getElementById('nav-scope-notice'),
+      disabledNavButtons: doc.querySelectorAll('[data-nav-item][aria-disabled="true"]'),
+      mobileNavToggle: doc.getElementById('mobile-nav-toggle'),
+      mobileNavDrawer: doc.getElementById('mobile-nav-drawer')
     };
 
     if (elements.environmentBadge && data.environmentLabel) {
@@ -670,18 +821,23 @@
       elements.readonlyBadge.textContent = data.readOnlyLabel;
     }
     if (elements.dateLabel && data.referenceDateLabel) {
-      elements.dateLabel.textContent = data.referenceDateLabel + ' (data fictícia de demonstração)';
+      elements.dateLabel.textContent = data.referenceDateLabel;
     }
-    if (elements.pierClockLabel && data.operationalClock) {
-      elements.pierClockLabel.textContent = data.operationalClock + ' (horário fictício)';
+    if (elements.pierClockLabel) {
+      elements.pierClockLabel.textContent = 'Agora ' + referenceClock;
+    }
+    if (elements.timelineClockNote) {
+      elements.timelineClockNote.textContent = 'Referência simulada: ' + referenceClock;
     }
     if (elements.pierConditionLabel && data.pierConditionLabel) {
       elements.pierConditionLabel.textContent = data.pierConditionLabel;
     }
 
-    var totalDaySummary = computeSummary(data.departures);
-    var totalDayCount = totalDaySummary.total;
-    var totalDayPassengers = totalDaySummary.passageiros;
+    var totalDayCount = data.departures.length;
+
+    function isMobileViewport() {
+      return typeof root !== 'undefined' && typeof root.innerWidth === 'number' && root.innerWidth < 1024;
+    }
 
     function hasActiveFilters() {
       return (
@@ -692,105 +848,93 @@
       );
     }
 
-    function selectDeparture(id) {
-      state.selectedId = id;
-      render();
+    function findDepartureById(list, id) {
+      for (var i = 0; i < list.length; i += 1) {
+        if (list[i].id === id) {
+          return list[i];
+        }
+      }
+      return null;
     }
 
-    function render() {
-      var filtered = filterDepartures(data.departures, state);
-      var summary = computeSummary(filtered);
-      var statusCounts = computeStatusCounts(filtered);
-      var shiftBreakdown = computeShiftBreakdown(filtered);
-      var locations = groupByLocation(filtered);
-      var priorityItem = selectPriorityDeparture(filtered);
+    function findCardButton(id) {
+      if (!elements.timelineContainer || typeof elements.timelineContainer.querySelector !== 'function') {
+        if (typeof doc.querySelector === 'function') {
+          return doc.querySelector('button[data-departure-id="' + id + '"]');
+        }
+        return null;
+      }
+      return elements.timelineContainer.querySelector('button[data-departure-id="' + id + '"]');
+    }
 
-      var selectedItem = null;
-      for (var s = 0; s < filtered.length; s += 1) {
-        if (filtered[s].id === state.selectedId) {
-          selectedItem = filtered[s];
-          break;
+    function syncSelectionInPlace() {
+      var buttons =
+        elements.timelineContainer && typeof elements.timelineContainer.querySelectorAll === 'function'
+          ? elements.timelineContainer.querySelectorAll('button[data-departure-id]')
+          : typeof doc.querySelectorAll === 'function'
+            ? doc.querySelectorAll('button[data-departure-id]')
+            : [];
+
+      for (var i = 0; i < buttons.length; i += 1) {
+        var btn = buttons[i];
+        var isSel = btn.getAttribute('data-departure-id') === state.selectedId;
+        btn.classList.toggle('is-selected', isSel);
+        btn.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+      }
+    }
+
+    function openMobileDrawer() {
+      if (!isMobileViewport() || !elements.detailPanel) {
+        return;
+      }
+      lastDrawerTrigger = doc.activeElement || null;
+      elements.detailPanel.classList.toggle('is-mobile-open', true);
+      if (elements.detailBackdrop) {
+        elements.detailBackdrop.hidden = false;
+      }
+      if (elements.detailCloseBtn && typeof elements.detailCloseBtn.focus === 'function') {
+        elements.detailCloseBtn.focus();
+      }
+    }
+
+    function closeMobileDrawer() {
+      if (!elements.detailPanel) {
+        return;
+      }
+      var wasOpen = elements.detailPanel.classList.contains('is-mobile-open');
+      elements.detailPanel.classList.toggle('is-mobile-open', false);
+      if (elements.detailBackdrop) {
+        elements.detailBackdrop.hidden = true;
+      }
+      if (wasOpen && lastDrawerTrigger && typeof lastDrawerTrigger.focus === 'function') {
+        lastDrawerTrigger.focus();
+      }
+      lastDrawerTrigger = null;
+    }
+
+    /**
+     * Atualiza a saída selecionada sem destruir os elementos da linha do tempo,
+     * garantindo preservação absoluta do foco de teclado no desktop.
+     */
+    function selectDeparture(id, opts) {
+      var options = opts || {};
+      var target = findDepartureById(currentFiltered, id);
+      if (!target) {
+        return;
+      }
+      state.selectedId = id;
+      syncSelectionInPlace();
+      renderInspector(doc, elements.inspectorBody, target);
+
+      if (options.focusDepartureCard) {
+        var cardBtn = findCardButton(id);
+        if (cardBtn && typeof cardBtn.focus === 'function') {
+          cardBtn.focus();
         }
       }
-      if (!selectedItem && filtered.length > 0) {
-        selectedItem = priorityItem || filtered[0];
-        state.selectedId = selectedItem.id;
-      }
 
-      if (elements.visibleCountPill) {
-        elements.visibleCountPill.textContent =
-          summary.total === 1 ? '1 saída exibida' : summary.total + ' saídas exibidas';
-      }
-      if (elements.kpiTotal) {
-        elements.kpiTotal.textContent = String(summary.total);
-      }
-      if (elements.kpiTotalHint) {
-        elements.kpiTotalHint.textContent = 'de ' + totalDayCount + ' programadas no dia';
-      }
-      if (elements.kpiEmbarcacoes) {
-        elements.kpiEmbarcacoes.textContent = String(summary.embarcacoes);
-      }
-      if (elements.kpiVeiculos) {
-        elements.kpiVeiculos.textContent = String(summary.veiculos);
-      }
-      if (elements.kpiPassageiros) {
-        elements.kpiPassageiros.textContent = String(summary.passageiros);
-      }
-      if (elements.kpiPassageirosHint) {
-        elements.kpiPassageirosHint.textContent = 'de ' + totalDayPassengers + ' fictícios no dia';
-      }
-      if (elements.resetFiltersBtn) {
-        elements.resetFiltersBtn.hidden = !hasActiveFilters();
-      }
-
-      renderSpotlight(elements, priorityItem, hasActiveFilters());
-      renderStatusSummary(doc, elements.statusCountsSummary, statusCounts);
-
-      if (elements.tbody) {
-        clearChildren(elements.tbody);
-        for (var i = 0; i < filtered.length; i += 1) {
-          elements.tbody.appendChild(
-            renderDepartureRow(doc, filtered[i], state.selectedId, selectDeparture)
-          );
-        }
-      }
-
-      renderInspector(doc, elements.inspectorBody, selectedItem);
-      renderPierLocations(doc, elements.pierLocationsList, locations, summary.total);
-
-      var totalForPct = summary.total > 0 ? summary.total : 1;
-      var morningPct = Math.round((shiftBreakdown.manha.total / totalForPct) * 100);
-      var afternoonPct = Math.round((shiftBreakdown.tarde.total / totalForPct) * 100);
-
-      if (elements.shiftMorningMeta) {
-        elements.shiftMorningMeta.textContent =
-          shiftBreakdown.manha.total +
-          (shiftBreakdown.manha.total === 1 ? ' saída' : ' saídas') +
-          ' • ' +
-          shiftBreakdown.manha.passageiros +
-          ' pax';
-      }
-      if (elements.shiftAfternoonMeta) {
-        elements.shiftAfternoonMeta.textContent =
-          shiftBreakdown.tarde.total +
-          (shiftBreakdown.tarde.total === 1 ? ' saída' : ' saídas') +
-          ' • ' +
-          shiftBreakdown.tarde.passageiros +
-          ' pax';
-      }
-      if (elements.shiftMorningBar && elements.shiftMorningBar.style) {
-        elements.shiftMorningBar.style.width = morningPct + '%';
-      }
-      if (elements.shiftAfternoonBar && elements.shiftAfternoonBar.style) {
-        elements.shiftAfternoonBar.style.width = afternoonPct + '%';
-      }
-
-      var isEmpty = filtered.length === 0;
-      if (elements.tableWrapper) {
-        elements.tableWrapper.hidden = isEmpty;
-      }
-      if (elements.emptyState) {
-        elements.emptyState.hidden = !isEmpty;
+      if (options.openDrawer && isMobileViewport()) {
+        openMobileDrawer();
       }
     }
 
@@ -806,21 +950,110 @@
       }
     }
 
+    function render() {
+      var focusedDepartureId = null;
+      if (doc.activeElement && typeof doc.activeElement.getAttribute === 'function') {
+        focusedDepartureId = doc.activeElement.getAttribute('data-departure-id');
+      }
+
+      currentFiltered = filterDepartures(data.departures, state);
+      var summary = computeSummary(currentFiltered);
+      var nextItem = selectNextDeparture(currentFiltered, referenceClock);
+      var exceptions = getPendingExceptions(currentFiltered);
+
+      var selectedItem = findDepartureById(currentFiltered, state.selectedId);
+      if (!selectedItem && currentFiltered.length > 0) {
+        selectedItem = nextItem || currentFiltered[0];
+        state.selectedId = selectedItem.id;
+      } else if (currentFiltered.length === 0) {
+        state.selectedId = null;
+      }
+
+      if (elements.visibleCountPill) {
+        elements.visibleCountPill.textContent =
+          summary.total === 1 ? '1 saída exibida' : summary.total + ' saídas exibidas';
+      }
+      if (elements.summaryDepartures) {
+        elements.summaryDepartures.textContent = summary.total + ' / ' + totalDayCount;
+      }
+      if (elements.summaryShifts) {
+        elements.summaryShifts.textContent =
+          summary.shifts.manha + ' manhã · ' + summary.shifts.tarde + ' tarde · ' + summary.shifts.noite + ' noite';
+      }
+      if (elements.summaryFleet) {
+        elements.summaryFleet.textContent = summary.embarcacoes + ' emb. · ' + summary.veiculos + ' veíc.';
+      }
+      if (elements.summaryOccupancy) {
+        elements.summaryOccupancy.textContent = summary.passageiros + '/' + summary.capacidade + ' pax';
+      }
+      if (elements.summarySeats) {
+        var seatWord = summary.vagas === 1 ? 'vaga livre' : 'vagas livres';
+        elements.summarySeats.textContent = summary.ocupacaoPct + '% · ' + summary.vagas + ' ' + seatWord;
+      }
+      if (elements.summaryPending) {
+        elements.summaryPending.textContent = String(summary.pendentes);
+      }
+      if (elements.summaryPendingSub) {
+        elements.summaryPendingSub.textContent =
+          summary.pendentes === 0
+            ? 'Sem exceções'
+            : summary.pendentes === 1
+              ? '1 exige atenção'
+              : summary.pendentes + ' exigem atenção';
+      }
+      if (elements.summaryPendingBox) {
+        elements.summaryPendingBox.classList.toggle('has-pending', summary.pendentes > 0);
+      }
+
+      if (elements.quickPendingFilterBtn) {
+        elements.quickPendingFilterBtn.setAttribute('aria-pressed', state.status === 'pendente' ? 'true' : 'false');
+      }
+
+      if (elements.resetFiltersBtn) {
+        elements.resetFiltersBtn.hidden = !hasActiveFilters();
+      }
+
+      renderNextCallout(elements, nextItem, referenceClock);
+      renderExceptionsCallout(doc, elements.exceptionsList, exceptions, selectDeparture);
+
+      renderTimeline(doc, elements.timelineContainer, currentFiltered, {
+        selectedId: state.selectedId,
+        nextDepartureId: nextItem ? nextItem.id : null,
+        referenceClock: referenceClock,
+        onSelect: selectDeparture
+      });
+
+      renderInspector(doc, elements.inspectorBody, selectedItem);
+
+      var isEmpty = currentFiltered.length === 0;
+      if (elements.timelineContainer) {
+        elements.timelineContainer.hidden = isEmpty;
+      }
+      if (elements.emptyState) {
+        elements.emptyState.hidden = !isEmpty;
+      }
+
+      if (focusedDepartureId) {
+        var restoredBtn = findCardButton(focusedDepartureId);
+        if (restoredBtn && typeof restoredBtn.focus === 'function') {
+          restoredBtn.focus();
+        }
+      }
+    }
+
     function resetFilters() {
       state.query = '';
       state.resourceType = 'todos';
       state.shift = 'todos';
       state.status = 'todos';
-      state.selectedId = priorityInitial ? priorityInitial.id : null;
+      state.selectedId = nextInitial ? nextInitial.id : sortedAll[0] ? sortedAll[0].id : null;
 
       if (elements.searchInput) {
         elements.searchInput.value = '';
       }
-      if (elements.statusFilter) {
-        elements.statusFilter.value = 'todos';
-      }
-      syncButtonGroup(elements.resourceButtons, 'data-resource-filter', 'todos');
       syncButtonGroup(elements.shiftButtons, 'data-shift-filter', 'todos');
+      syncButtonGroup(elements.resourceButtons, 'data-resource-filter', 'todos');
+      syncButtonGroup(elements.statusButtons, 'data-status-filter', 'todos');
       render();
     }
 
@@ -831,30 +1064,47 @@
       });
     }
 
-    if (elements.statusFilter) {
-      elements.statusFilter.addEventListener('change', function (event) {
-        state.status = event.target.value || 'todos';
+    for (var s = 0; s < elements.shiftButtons.length; s += 1) {
+      elements.shiftButtons[s].addEventListener('click', function (event) {
+        var selected = event.currentTarget.getAttribute('data-shift-filter') || 'todos';
+        state.shift = selected;
+        syncButtonGroup(elements.shiftButtons, 'data-shift-filter', selected);
         render();
       });
     }
 
-    for (var j = 0; j < elements.resourceButtons.length; j += 1) {
-      elements.resourceButtons[j].addEventListener('click', function (event) {
-        var clicked = event.currentTarget;
-        var selected = clicked.getAttribute('data-resource-filter') || 'todos';
+    for (var r = 0; r < elements.resourceButtons.length; r += 1) {
+      elements.resourceButtons[r].addEventListener('click', function (event) {
+        var selected = event.currentTarget.getAttribute('data-resource-filter') || 'todos';
         state.resourceType = selected;
         syncButtonGroup(elements.resourceButtons, 'data-resource-filter', selected);
         render();
       });
     }
 
-    for (var m = 0; m < elements.shiftButtons.length; m += 1) {
-      elements.shiftButtons[m].addEventListener('click', function (event) {
-        var clicked = event.currentTarget;
-        var selected = clicked.getAttribute('data-shift-filter') || 'todos';
-        state.shift = selected;
-        syncButtonGroup(elements.shiftButtons, 'data-shift-filter', selected);
+    for (var st = 0; st < elements.statusButtons.length; st += 1) {
+      elements.statusButtons[st].addEventListener('click', function (event) {
+        var selected = event.currentTarget.getAttribute('data-status-filter') || 'todos';
+        state.status = selected;
+        syncButtonGroup(elements.statusButtons, 'data-status-filter', selected);
         render();
+      });
+    }
+
+    if (elements.quickPendingFilterBtn) {
+      elements.quickPendingFilterBtn.addEventListener('click', function () {
+        state.status = state.status === 'pendente' ? 'todos' : 'pendente';
+        syncButtonGroup(elements.statusButtons, 'data-status-filter', state.status);
+        render();
+      });
+    }
+
+    if (elements.nextFocusBtn) {
+      elements.nextFocusBtn.addEventListener('click', function () {
+        var targetId = elements.nextFocusBtn.getAttribute('data-focus-departure');
+        if (targetId) {
+          selectDeparture(targetId, { openDrawer: true, focusDepartureCard: !isMobileViewport() });
+        }
       });
     }
 
@@ -863,6 +1113,38 @@
     }
     if (elements.emptyResetBtn) {
       elements.emptyResetBtn.addEventListener('click', resetFilters);
+    }
+
+    if (elements.detailCloseBtn) {
+      elements.detailCloseBtn.addEventListener('click', closeMobileDrawer);
+    }
+    if (elements.detailBackdrop) {
+      elements.detailBackdrop.addEventListener('click', closeMobileDrawer);
+    }
+
+    if (typeof doc.addEventListener === 'function') {
+      doc.addEventListener('keydown', function (event) {
+        if (event && event.key === 'Escape') {
+          closeMobileDrawer();
+        }
+      });
+    }
+
+    for (var n = 0; n < elements.disabledNavButtons.length; n += 1) {
+      elements.disabledNavButtons[n].addEventListener('click', function (event) {
+        var label = event.currentTarget.textContent ? event.currentTarget.textContent.trim() : 'Este módulo';
+        if (elements.navScopeNotice) {
+          elements.navScopeNotice.textContent = label + ' está fora do escopo deste protótipo isolado.';
+        }
+      });
+    }
+
+    if (elements.mobileNavToggle && elements.mobileNavDrawer) {
+      elements.mobileNavToggle.addEventListener('click', function () {
+        var willOpen = elements.mobileNavDrawer.hidden;
+        elements.mobileNavDrawer.hidden = !willOpen;
+        elements.mobileNavToggle.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      });
     }
 
     render();
@@ -887,13 +1169,16 @@
     normalizeText: normalizeText,
     parseTimeToMinutes: parseTimeToMinutes,
     getShiftForTime: getShiftForTime,
+    getShiftLabel: getShiftLabel,
     sortDeparturesByTime: sortDeparturesByTime,
+    isPastDeparture: isPastDeparture,
+    formatCountdown: formatCountdown,
     filterDepartures: filterDepartures,
+    computeOccupancy: computeOccupancy,
     computeSummary: computeSummary,
-    computeStatusCounts: computeStatusCounts,
-    computeShiftBreakdown: computeShiftBreakdown,
-    groupByLocation: groupByLocation,
-    selectPriorityDeparture: selectPriorityDeparture,
+    groupByPeriod: groupByPeriod,
+    selectNextDeparture: selectNextDeparture,
+    getPendingExceptions: getPendingExceptions,
     getStatusMeta: getStatusMeta,
     validateAgendaData: validateAgendaData,
     initAgendaApp: initAgendaApp

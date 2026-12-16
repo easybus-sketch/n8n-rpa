@@ -42,337 +42,369 @@
     log('OK - ' + name);
   }
 
-  function createFakeElement(tagName, id) {
-    var attrs = {};
-    var listeners = {};
-    var classes = [];
+  function createFakeDocument() {
+    var docRef = {
+      activeElement: null,
+      listeners: {}
+    };
 
-    return {
-      tagName: tagName.toUpperCase(),
-      id: id || '',
-      className: '',
-      textContent: '',
-      value: '',
-      hidden: false,
-      style: {},
-      children: [],
-      get firstChild() {
-        return this.children.length > 0 ? this.children[0] : null;
-      },
-      appendChild: function (child) {
-        this.children.push(child);
-        return child;
-      },
-      removeChild: function (child) {
-        var idx = this.children.indexOf(child);
-        if (idx >= 0) {
-          this.children.splice(idx, 1);
+    function collectButtons(root, predicate, out) {
+      if (!root || !root.children) {
+        return;
+      }
+      for (var i = 0; i < root.children.length; i += 1) {
+        var child = root.children[i];
+        if (predicate(child)) {
+          out.push(child);
         }
-        return child;
-      },
-      setAttribute: function (k, v) {
-        attrs[k] = String(v);
-      },
-      getAttribute: function (k) {
-        return attrs[k];
-      },
-      addEventListener: function (type, handler) {
-        listeners[type] = listeners[type] || [];
-        listeners[type].push(handler);
-      },
-      dispatch: function (type, eventObj) {
-        var list = listeners[type] || [];
-        for (var i = 0; i < list.length; i += 1) {
-          list[i](eventObj || { target: this, currentTarget: this });
-        }
-      },
-      classList: {
-        toggle: function (cls, force) {
-          var idx = classes.indexOf(cls);
-          if (force === true && idx === -1) {
-            classes.push(cls);
-          } else if (force === false && idx !== -1) {
-            classes.splice(idx, 1);
+        collectButtons(child, predicate, out);
+      }
+    }
+
+    function createFakeElement(tagName, id) {
+      var attrs = {};
+      var listeners = {};
+      var classes = [];
+
+      var el = {
+        tagName: tagName.toUpperCase(),
+        id: id || '',
+        className: '',
+        textContent: '',
+        value: '',
+        hidden: false,
+        style: {},
+        children: [],
+        get firstChild() {
+          return this.children.length > 0 ? this.children[0] : null;
+        },
+        appendChild: function (child) {
+          this.children.push(child);
+          return child;
+        },
+        removeChild: function (child) {
+          var idx = this.children.indexOf(child);
+          if (idx >= 0) {
+            this.children.splice(idx, 1);
+          }
+          if (docRef.activeElement === child) {
+            docRef.activeElement = null;
+          }
+          return child;
+        },
+        setAttribute: function (k, v) {
+          attrs[k] = String(v);
+        },
+        getAttribute: function (k) {
+          return attrs[k];
+        },
+        focus: function () {
+          docRef.activeElement = this;
+        },
+        addEventListener: function (type, handler) {
+          listeners[type] = listeners[type] || [];
+          listeners[type].push(handler);
+        },
+        dispatch: function (type, eventObj) {
+          var list = listeners[type] || [];
+          for (var i = 0; i < list.length; i += 1) {
+            list[i](eventObj || { target: this, currentTarget: this });
           }
         },
-        contains: function (cls) {
-          return classes.indexOf(cls) !== -1;
+        querySelectorAll: function (selector) {
+          var found = [];
+          if (selector === 'button[data-departure-id]') {
+            collectButtons(
+              this,
+              function (n) {
+                return n.tagName === 'BUTTON' && Boolean(n.getAttribute('data-departure-id'));
+              },
+              found
+            );
+          }
+          return found;
+        },
+        querySelector: function (selector) {
+          var match = /^button\[data-departure-id="([^"]+)"\]$/.exec(selector);
+          if (match) {
+            var targetId = match[1];
+            var found = [];
+            collectButtons(
+              this,
+              function (n) {
+                return n.tagName === 'BUTTON' && n.getAttribute('data-departure-id') === targetId;
+              },
+              found
+            );
+            return found[0] || null;
+          }
+          return null;
+        },
+        classList: {
+          toggle: function (cls, force) {
+            var idx = classes.indexOf(cls);
+            if (force === true && idx === -1) {
+              classes.push(cls);
+            } else if (force === false && idx !== -1) {
+              classes.splice(idx, 1);
+            }
+          },
+          contains: function (cls) {
+            return classes.indexOf(cls) !== -1;
+          }
         }
-      }
-    };
-  }
+      };
 
-  function createFakeDocument() {
+      return el;
+    }
+
     var byId = {
       'environment-badge': createFakeElement('span', 'environment-badge'),
       'readonly-badge': createFakeElement('span', 'readonly-badge'),
       'agenda-date-label': createFakeElement('p', 'agenda-date-label'),
-      'pier-clock-label': createFakeElement('strong', 'pier-clock-label'),
-      'pier-condition-label': createFakeElement('strong', 'pier-condition-label'),
+      'pier-clock-label': createFakeElement('span', 'pier-clock-label'),
+      'pier-condition-label': createFakeElement('span', 'pier-condition-label'),
+      'timeline-clock-note': createFakeElement('span', 'timeline-clock-note'),
       'visible-count-pill': createFakeElement('span', 'visible-count-pill'),
-      'kpi-total': createFakeElement('strong', 'kpi-total'),
-      'kpi-total-hint': createFakeElement('span', 'kpi-total-hint'),
-      'kpi-embarcacoes': createFakeElement('strong', 'kpi-embarcacoes'),
-      'kpi-veiculos': createFakeElement('strong', 'kpi-veiculos'),
-      'kpi-passageiros': createFakeElement('strong', 'kpi-passageiros'),
-      'kpi-passageiros-hint': createFakeElement('span', 'kpi-passageiros-hint'),
-      'spotlight-card': createFakeElement('article', 'spotlight-card'),
-      'spotlight-kicker': createFakeElement('span', 'spotlight-kicker'),
-      'spotlight-id': createFakeElement('span', 'spotlight-id'),
-      'spotlight-time': createFakeElement('strong', 'spotlight-time'),
-      'spotlight-window': createFakeElement('span', 'spotlight-window'),
-      'spotlight-heading': createFakeElement('h2', 'spotlight-heading'),
-      'spotlight-client': createFakeElement('p', 'spotlight-client'),
-      'spotlight-resource': createFakeElement('span', 'spotlight-resource'),
-      'spotlight-location': createFakeElement('span', 'spotlight-location'),
-      'spotlight-note': createFakeElement('p', 'spotlight-note'),
+      'summary-departures': createFakeElement('strong', 'summary-departures'),
+      'summary-shifts': createFakeElement('span', 'summary-shifts'),
+      'summary-fleet': createFakeElement('strong', 'summary-fleet'),
+      'summary-occupancy': createFakeElement('strong', 'summary-occupancy'),
+      'summary-seats': createFakeElement('span', 'summary-seats'),
+      'summary-pending-box': createFakeElement('div', 'summary-pending-box'),
+      'summary-pending': createFakeElement('strong', 'summary-pending'),
+      'summary-pending-sub': createFakeElement('span', 'summary-pending-sub'),
+      'next-departure-card': createFakeElement('article', 'next-departure-card'),
+      'next-departure-kicker': createFakeElement('span', 'next-departure-kicker'),
+      'next-departure-eta': createFakeElement('span', 'next-departure-eta'),
+      'next-departure-time': createFakeElement('strong', 'next-departure-time'),
+      'next-departure-heading': createFakeElement('h2', 'next-departure-heading'),
+      'next-departure-meta': createFakeElement('p', 'next-departure-meta'),
+      'next-departure-focus-btn': createFakeElement('button', 'next-departure-focus-btn'),
+      'exceptions-list': createFakeElement('ul', 'exceptions-list'),
+      'quick-pending-filter-btn': createFakeElement('button', 'quick-pending-filter-btn'),
       'search-input': createFakeElement('input', 'search-input'),
-      'status-filter': createFakeElement('select', 'status-filter'),
       'reset-filters-btn': createFakeElement('button', 'reset-filters-btn'),
       'empty-reset-btn': createFakeElement('button', 'empty-reset-btn'),
-      'status-counts-summary': createFakeElement('div', 'status-counts-summary'),
-      'table-wrapper': createFakeElement('div', 'table-wrapper'),
-      'departures-tbody': createFakeElement('tbody', 'departures-tbody'),
+      'timeline-container': createFakeElement('div', 'timeline-container'),
       'empty-state': createFakeElement('div', 'empty-state'),
+      'detail-panel': createFakeElement('aside', 'detail-panel'),
+      'detail-backdrop': createFakeElement('div', 'detail-backdrop'),
+      'detail-close-btn': createFakeElement('button', 'detail-close-btn'),
       'inspector-body': createFakeElement('div', 'inspector-body'),
-      'pier-locations-list': createFakeElement('ul', 'pier-locations-list'),
-      'shift-morning-meta': createFakeElement('span', 'shift-morning-meta'),
-      'shift-afternoon-meta': createFakeElement('span', 'shift-afternoon-meta'),
-      'shift-morning-bar': createFakeElement('div', 'shift-morning-bar'),
-      'shift-afternoon-bar': createFakeElement('div', 'shift-afternoon-bar')
+      'nav-scope-notice': createFakeElement('p', 'nav-scope-notice'),
+      'mobile-nav-toggle': createFakeElement('button', 'mobile-nav-toggle'),
+      'mobile-nav-drawer': createFakeElement('nav', 'mobile-nav-drawer')
     };
 
-    var btnTodos = createFakeElement('button');
-    btnTodos.setAttribute('data-resource-filter', 'todos');
-    var btnEmb = createFakeElement('button');
-    btnEmb.setAttribute('data-resource-filter', 'embarcacao');
-    var btnVei = createFakeElement('button');
-    btnVei.setAttribute('data-resource-filter', 'veiculo');
-    var resourceButtons = [btnTodos, btnEmb, btnVei];
-
-    var btnShiftTodos = createFakeElement('button');
-    btnShiftTodos.setAttribute('data-shift-filter', 'todos');
-    var btnShiftManha = createFakeElement('button');
-    btnShiftManha.setAttribute('data-shift-filter', 'manha');
-    var btnShiftTarde = createFakeElement('button');
-    btnShiftTarde.setAttribute('data-shift-filter', 'tarde');
-    var shiftButtons = [btnShiftTodos, btnShiftManha, btnShiftTarde];
-
-    return {
-      elements: byId,
-      resourceButtons: resourceButtons,
-      shiftButtons: shiftButtons,
-      getElementById: function (id) {
-        return byId[id] || null;
-      },
-      querySelectorAll: function (selector) {
-        if (selector === '[data-resource-filter]') {
-          return resourceButtons;
-        }
-        if (selector === '[data-shift-filter]') {
-          return shiftButtons;
-        }
-        return [];
-      },
-      createElement: function (tagName) {
-        return createFakeElement(tagName);
+    function makeChipButtons(attr, values) {
+      var arr = [];
+      for (var i = 0; i < values.length; i += 1) {
+        var b = createFakeElement('button');
+        b.setAttribute(attr, values[i]);
+        arr.push(b);
       }
+      return arr;
+    }
+
+    var shiftButtons = makeChipButtons('data-shift-filter', ['todos', 'manha', 'tarde', 'noite']);
+    var resourceButtons = makeChipButtons('data-resource-filter', ['todos', 'embarcacao', 'veiculo']);
+    var statusButtons = makeChipButtons('data-status-filter', ['todos', 'em_embarque', 'confirmada', 'pendente', 'em_rota']);
+    var disabledNavButtons = makeChipButtons('data-nav-item', ['reservas', 'clientes', 'frota', 'financeiro', 'configuracoes']);
+    for (var d = 0; d < disabledNavButtons.length; d += 1) {
+      disabledNavButtons[d].setAttribute('aria-disabled', 'true');
+    }
+
+    docRef.elements = byId;
+    docRef.shiftButtons = shiftButtons;
+    docRef.resourceButtons = resourceButtons;
+    docRef.statusButtons = statusButtons;
+    docRef.disabledNavButtons = disabledNavButtons;
+    docRef.getElementById = function (id) {
+      return byId[id] || null;
     };
+    docRef.querySelectorAll = function (selector) {
+      if (selector === '[data-shift-filter]') return shiftButtons;
+      if (selector === '[data-resource-filter]') return resourceButtons;
+      if (selector === '[data-status-filter]') return statusButtons;
+      if (selector === '[data-nav-item][aria-disabled="true"]') return disabledNavButtons;
+      if (selector === 'button[data-departure-id]') {
+        return byId['timeline-container'].querySelectorAll('button[data-departure-id]');
+      }
+      return [];
+    };
+    docRef.querySelector = function (selector) {
+      return byId['timeline-container'].querySelector(selector);
+    };
+    docRef.createElement = function (tagName) {
+      return createFakeElement(tagName);
+    };
+    docRef.addEventListener = function (type, handler) {
+      docRef.listeners[type] = docRef.listeners[type] || [];
+      docRef.listeners[type].push(handler);
+    };
+
+    return docRef;
   }
 
-  test('dados fictícios estão marcados como mock/somente leitura e possuem campos obrigatórios', function () {
+  test('dados fictícios cobrem Manhã, Tarde e Noite com campos operacionais completos', function () {
     var validation = AgendaDia.validateAgendaData(MOCK_AGENDA_DATA);
     assert(validation.valid === true, 'Validação dos dados mock deve passar');
     assert(MOCK_AGENDA_DATA.isMockData === true, 'Flag isMockData deve ser true');
     assert(MOCK_AGENDA_DATA.isReadOnly === true, 'Flag isReadOnly deve ser true');
-    assert(MOCK_AGENDA_DATA.departures.length >= 5, 'Deve listar múltiplas saídas do dia');
+    assertEqual(MOCK_AGENDA_DATA.departures.length, 9, 'Deve listar 9 saídas fictícias no dia');
 
-    var hasEmbarcacao = false;
-    var hasVeiculo = false;
+    var groups = AgendaDia.groupByPeriod(MOCK_AGENDA_DATA.departures);
+    assertEqual(groups[0].key, 'manha', 'Primeiro grupo deve ser Manhã');
+    assertEqual(groups[0].items.length, 4, 'Manhã deve ter 4 saídas');
+    assertEqual(groups[1].key, 'tarde', 'Segundo grupo deve ser Tarde');
+    assertEqual(groups[1].items.length, 3, 'Tarde deve ter 3 saídas');
+    assertEqual(groups[2].key, 'noite', 'Terceiro grupo deve ser Noite');
+    assertEqual(groups[2].items.length, 2, 'Noite deve ter 2 saídas');
+
     for (var i = 0; i < MOCK_AGENDA_DATA.departures.length; i += 1) {
       var dep = MOCK_AGENDA_DATA.departures[i];
       assert(/^\d{2}:\d{2}$/.test(dep.horario), 'Horário inválido em ' + dep.id);
-      assert(dep.cliente.length > 0, 'Cliente fictício obrigatório em ' + dep.id);
-      assert(dep.recursoNome.length > 0, 'Nome da embarcação/veículo obrigatório em ' + dep.id);
-      if (dep.recursoTipo === 'embarcacao') {
-        hasEmbarcacao = true;
-      }
-      if (dep.recursoTipo === 'veiculo') {
-        hasVeiculo = true;
-      }
+      assert(dep.responsavel && dep.responsavel.length > 0, 'Responsável obrigatório em ' + dep.id);
+      assert(dep.capacidade >= dep.passageiros, 'Capacidade deve ser >= passageiros em ' + dep.id);
     }
-    assert(hasEmbarcacao, 'Deve conter ao menos uma embarcação fictícia');
-    assert(hasVeiculo, 'Deve conter ao menos um veículo fictício');
   });
 
-  test('sortDeparturesByTime ordena saídas em ordem cronológica', function () {
-    var unsorted = [
-      { id: 'B', horario: '14:30' },
-      { id: 'A', horario: '08:00' },
-      { id: 'C', horario: '09:15' }
+  test('selectNextDeparture nunca retorna saída já passada em relação ao horário simulado', function () {
+    var nextAt0910 = AgendaDia.selectNextDeparture(MOCK_AGENDA_DATA.departures, '09:10');
+    assert(nextAt0910 !== null, 'Deve encontrar próxima saída após 09:10');
+    assertEqual(nextAt0910.id, 'SAI-002', 'Próxima saída às 09:10 deve ser SAI-002 (09:20)');
+
+    // Mesmo quando a saída passada tem status confirmada, jamais deve ser escolhida como próxima saída
+    var synthetic = [
+      { id: 'PAST-1', horario: '08:00', status: 'confirmada' },
+      { id: 'FUTURE-1', horario: '10:00', status: 'pendente' }
     ];
-    var sorted = AgendaDia.sortDeparturesByTime(unsorted);
-    assertEqual(sorted[0].horario, '08:00', 'Primeiro horário deve ser 08:00');
-    assertEqual(sorted[1].horario, '09:15', 'Segundo horário deve ser 09:15');
-    assertEqual(sorted[2].horario, '14:30', 'Terceiro horário deve ser 14:30');
+    var nextSkipPast = AgendaDia.selectNextDeparture(synthetic, '09:10');
+    assertEqual(nextSkipPast.id, 'FUTURE-1', 'Deve ignorar saída das 08:00 já passada');
+
+    // Quando todas as saídas filtradas já passaram do horário simulado, retorna null
+    var onlyPast = [{ id: 'PAST-ONLY', horario: '08:00', status: 'confirmada' }];
+    var nextNone = AgendaDia.selectNextDeparture(onlyPast, '09:10');
+    assertEqual(nextNone, null, 'Não pode retornar saída passada quando não há futuras');
+
+    // Após o último horário do dia, retorna null
+    var afterAll = AgendaDia.selectNextDeparture(MOCK_AGENDA_DATA.departures, '22:00');
+    assertEqual(afterAll, null, 'Às 22:00 não há mais próxima saída');
   });
 
-  test('filterDepartures filtra por tipo de recurso, turno, status e texto sem acento', function () {
-    var embarcacoes = AgendaDia.filterDepartures(MOCK_AGENDA_DATA.departures, {
-      resourceType: 'embarcacao'
-    });
-    assert(embarcacoes.length > 0, 'Filtro por embarcação deve retornar resultados');
-    for (var i = 0; i < embarcacoes.length; i += 1) {
-      assertEqual(embarcacoes[i].recursoTipo, 'embarcacao', 'Todos itens devem ser embarcação');
-    }
+  test('filterDepartures filtra por turno (incluindo Noite), recurso, status e busca sem acento', function () {
+    var night = AgendaDia.filterDepartures(MOCK_AGENDA_DATA.departures, { shift: 'noite' });
+    assertEqual(night.length, 2, 'Turno da noite deve conter 2 saídas');
 
-    var veiculos = AgendaDia.filterDepartures(MOCK_AGENDA_DATA.departures, {
-      resourceType: 'veiculo'
-    });
-    assert(veiculos.length > 0, 'Filtro por veículo deve retornar resultados');
-    for (var j = 0; j < veiculos.length; j += 1) {
-      assertEqual(veiculos[j].recursoTipo, 'veiculo', 'Todos itens devem ser veículo');
-    }
+    var byOwner = AgendaDia.filterDepartures(MOCK_AGENDA_DATA.departures, { query: 'renata lemos' });
+    assertEqual(byOwner.length, 2, 'Busca por responsável Renata Lemos deve encontrar 2 saídas');
 
-    var morning = AgendaDia.filterDepartures(MOCK_AGENDA_DATA.departures, {
-      shift: 'manha'
-    });
-    assertEqual(morning.length, 4, 'Turno da manhã deve conter 4 saídas');
+    var byAccentFree = AgendaDia.filterDepartures(MOCK_AGENDA_DATA.departures, { query: 'catamara' });
+    assertEqual(byAccentFree.length, 1, 'Busca sem acento por Catamarã deve encontrar 1 saída');
+    assertEqual(byAccentFree[0].id, 'SAI-002', 'Deve encontrar SAI-002');
 
-    var afternoon = AgendaDia.filterDepartures(MOCK_AGENDA_DATA.departures, {
-      shift: 'tarde'
-    });
-    assertEqual(afternoon.length, 3, 'Turno da tarde deve conter 3 saídas');
-
-    var byAccentFreeQuery = AgendaDia.filterDepartures(MOCK_AGENDA_DATA.departures, {
-      query: 'catamara'
-    });
-    assertEqual(byAccentFreeQuery.length, 1, 'Busca sem acento por Catamarã deve encontrar 1 saída');
-    assertEqual(byAccentFreeQuery[0].id, 'SAI-003', 'Deve retornar a saída SAI-003');
-
-    var byStatus = AgendaDia.filterDepartures(MOCK_AGENDA_DATA.departures, {
-      status: 'pendente'
-    });
-    assertEqual(byStatus.length, 2, 'Deve retornar 2 saídas pendentes');
+    var pending = AgendaDia.filterDepartures(MOCK_AGENDA_DATA.departures, { status: 'pendente' });
+    assertEqual(pending.length, 3, 'Deve retornar 3 saídas pendentes');
   });
 
-  test('computeSummary, groupByLocation, computeShiftBreakdown e selectPriorityDeparture calculam métricas do píer', function () {
+  test('computeSummary e computeOccupancy calculam resumo compacto operacional e vagas', function () {
     var summary = AgendaDia.computeSummary(MOCK_AGENDA_DATA.departures);
-    assertEqual(summary.total, 7, 'Total de saídas fictícias deve ser 7');
-    assertEqual(summary.embarcacoes, 4, 'Total de embarcações deve ser 4');
-    assertEqual(summary.veiculos, 3, 'Total de veículos deve ser 3');
-    assertEqual(summary.passageiros, 74, 'Total de passageiros fictícios deve ser 74');
+    assertEqual(summary.total, 9, 'Total de saídas deve ser 9');
+    assertEqual(summary.embarcacoes, 5, 'Embarcações devem ser 5');
+    assertEqual(summary.veiculos, 4, 'Veículos devem ser 4');
+    assertEqual(summary.passageiros, 101, 'Total de passageiros deve ser 101');
+    assertEqual(summary.capacidade, 128, 'Capacidade total deve ser 128');
+    assertEqual(summary.vagas, 27, 'Vagas livres devem ser 27');
+    assertEqual(summary.pendentes, 3, 'Pendências devem ser 3');
 
-    var priority = AgendaDia.selectPriorityDeparture(MOCK_AGENDA_DATA.departures);
-    assertEqual(priority.id, 'SAI-002', 'Saída prioritária deve ser a que está em embarque (SAI-002)');
-
-    var locations = AgendaDia.groupByLocation(MOCK_AGENDA_DATA.departures);
-    assertEqual(locations[0].location, 'Píer Central - Deck 2', 'Deck com mais saídas deve vir primeiro');
-    assertEqual(locations[0].departuresCount, 2, 'Píer Central - Deck 2 deve agregar 2 saídas');
-    assertEqual(locations[0].passengers, 22, 'Píer Central - Deck 2 deve somar 22 passageiros');
-
-    var shifts = AgendaDia.computeShiftBreakdown(MOCK_AGENDA_DATA.departures);
-    assertEqual(shifts.manha.total, 4, 'Manhã deve ter 4 saídas');
-    assertEqual(shifts.manha.passageiros, 44, 'Manhã deve ter 44 passageiros');
-    assertEqual(shifts.tarde.total, 3, 'Tarde deve ter 3 saídas');
-    assertEqual(shifts.tarde.passageiros, 30, 'Tarde deve ter 30 passageiros');
+    var fullItem = MOCK_AGENDA_DATA.departures[6]; // SAI-007: 8/8
+    var occFull = AgendaDia.computeOccupancy(fullItem);
+    assertEqual(occFull.lotado, true, 'SAI-007 (8/8) deve marcar lotado=true');
+    assertEqual(occFull.vagas, 0, 'SAI-007 deve ter 0 vagas');
   });
 
-  test('initAgendaApp renderiza central do píer, reage a filtros, turno, seleção somente leitura e reset', function () {
+  test('linha do tempo respeita ordem de leitura 1..8, marcador de horário simulado e preserva foco de teclado', function () {
     var doc = createFakeDocument();
     var app = AgendaDia.initAgendaApp(doc, MOCK_AGENDA_DATA);
 
-    assertEqual(doc.elements['departures-tbody'].children.length, 7, 'Deve renderizar 7 linhas inicialmente');
-    assertEqual(doc.elements['kpi-total'].textContent, '7', 'KPI total deve iniciar em 7');
-    assertEqual(doc.elements['kpi-passageiros'].textContent, '74', 'KPI passageiros no filtro deve iniciar em 74');
+    // Verifica resumo compacto
+    assertEqual(doc.elements['summary-departures'].textContent, '9 / 9', 'Resumo de saídas incorreto');
+    assertEqual(doc.elements['summary-shifts'].textContent, '4 manhã · 3 tarde · 2 noite', 'Resumo de turnos incorreto');
+    assertEqual(doc.elements['summary-occupancy'].textContent, '101/128 pax', 'Resumo de ocupação incorreto');
+    assertEqual(doc.elements['summary-pending'].textContent, '3', 'Resumo de pendências incorreto');
+
+    // Verifica 3 grupos (Manhã, Tarde, Noite)
+    var groups = doc.elements['timeline-container'].children;
+    assertEqual(groups.length, 3, 'Linha do tempo deve ter 3 grupos: Manhã, Tarde e Noite');
+    assertEqual(groups[0].getAttribute('data-period-group'), 'manha', 'Grupo 1 deve ser Manhã');
+    assertEqual(groups[1].getAttribute('data-period-group'), 'tarde', 'Grupo 2 deve ser Tarde');
+    assertEqual(groups[2].getAttribute('data-period-group'), 'noite', 'Grupo 3 deve ser Noite');
+
+    // Verifica marcador do horário simulado (09:10) posicionado entre 08:00 (idx 0) e 09:20 (idx 2) na Manhã
+    var morningList = groups[0].children[1]; // <ol class="timeline-list">
+    assertEqual(morningList.children.length, 5, 'Manhã deve conter 4 saídas + 1 marcador de hora atual');
     assertEqual(
-      doc.elements['kpi-passageiros-hint'].textContent,
-      'de 74 fictícios no dia',
-      'Subtítulo de passageiros deve indicar o total fictício do dia'
-    );
-    assertEqual(doc.elements['spotlight-time'].textContent, '08:30', 'Spotlight deve destacar a saída em embarque 08:30');
-    assertEqual(app.getState().selectedId, 'SAI-002', 'Saída selecionada inicial deve ser SAI-002');
-    assert(doc.elements['pier-locations-list'].children.length >= 5, 'Lista de decks/pontos deve ser populada');
-    assertEqual(doc.elements['shift-morning-meta'].textContent, '4 saídas • 44 pax', 'Resumo turno manhã incorreto');
-    assertEqual(doc.elements['shift-afternoon-meta'].textContent, '3 saídas • 30 pax', 'Resumo turno tarde incorreto');
-    assertEqual(doc.elements['empty-state'].hidden, true, 'Estado vazio deve estar oculto');
-
-    // Seleciona manualmente outra saída para consulta somente leitura
-    app.selectDeparture('SAI-005');
-    assertEqual(app.getState().selectedId, 'SAI-005', 'Seleção deve atualizar para SAI-005');
-    assert(doc.elements['inspector-body'].children.length > 0, 'Ficha da saída deve ser renderizada');
-
-    // Filtra apenas turno da tarde
-    doc.shiftButtons[2].dispatch('click');
-    assertEqual(doc.elements['departures-tbody'].children.length, 3, 'Turno tarde deve exibir 3 linhas');
-    assertEqual(doc.elements['kpi-passageiros'].textContent, '30', 'Passageiros da tarde devem ser 30');
-    assertEqual(doc.elements['reset-filters-btn'].hidden, false, 'Botão limpar filtros deve aparecer');
-
-    // Volta turno para todos e filtra apenas veículos
-    doc.shiftButtons[0].dispatch('click');
-    doc.resourceButtons[2].dispatch('click');
-    assertEqual(doc.elements['departures-tbody'].children.length, 3, 'Filtro Veículos deve exibir 3 linhas');
-    assertEqual(doc.elements['kpi-veiculos'].textContent, '3', 'KPI veículos deve ser 3');
-    assertEqual(doc.elements['kpi-passageiros'].textContent, '40', 'KPI passageiros no filtro de veículos deve ser 40');
-    assertEqual(
-      doc.elements['kpi-passageiros-hint'].textContent,
-      'de 74 fictícios no dia',
-      'Subtítulo de passageiros deve manter o total do dia durante filtro'
+      morningList.children[1].getAttribute('data-now-marker'),
+      'true',
+      'Marcador 09:10 deve ficar entre 08:00 e 09:20'
     );
 
-    // Busca sem resultado -> estado vazio
-    doc.elements['search-input'].value = 'termo-inexistente-xyz';
-    doc.elements['search-input'].dispatch('input');
-    assertEqual(doc.elements['departures-tbody'].children.length, 0, 'Busca sem match deve exibir 0 linhas');
-    assertEqual(doc.elements['kpi-passageiros'].textContent, '0', 'KPI passageiros sem resultados deve ser 0');
-    assertEqual(doc.elements['empty-state'].hidden, false, 'Estado vazio deve ficar visível');
-    assertEqual(doc.elements['table-wrapper'].hidden, true, 'Tabela deve ficar oculta no estado vazio');
-
-    // Reset restaura todas as saídas
-    app.resetFilters();
-    assertEqual(doc.elements['departures-tbody'].children.length, 7, 'Reset deve restaurar 7 linhas');
-    assertEqual(doc.elements['kpi-passageiros'].textContent, '74', 'Reset deve restaurar 74 passageiros no filtro');
-    assertEqual(doc.elements['empty-state'].hidden, true, 'Estado vazio deve voltar a ficar oculto');
-    assertEqual(app.getState().selectedId, 'SAI-002', 'Reset deve restaurar seleção prioritária SAI-002');
-  });
-
-  test('linhas renderizadas preservam papéis ARIA de tabela e rótulos mobile aria-hidden', function () {
-    var doc = createFakeDocument();
-    AgendaDia.initAgendaApp(doc, MOCK_AGENDA_DATA);
-
-    var rows = doc.elements['departures-tbody'].children;
-    assert(rows.length > 0, 'Deve haver ao menos uma linha renderizada');
-
-    var firstRow = rows[0];
-    assertEqual(firstRow.tagName, 'TR', 'Linha deve ser elemento TR');
-    assertEqual(firstRow.getAttribute('role'), 'row', 'Linha deve declarar role="row"');
-    assertEqual(firstRow.children.length, 5, 'Linha deve conter 5 células');
-
-    var rowHeader = firstRow.children[0];
-    assertEqual(rowHeader.tagName, 'TH', 'Primeira célula deve ser TH');
-    assertEqual(rowHeader.getAttribute('scope'), 'row', 'Primeira célula deve declarar scope="row"');
-    assertEqual(rowHeader.getAttribute('role'), 'rowheader', 'Primeira célula deve declarar role="rowheader"');
-
-    var expectedLabels = [
-      'Horário',
-      'Cliente (fictício)',
-      'Embarcação / Veículo (fictício)',
-      'Passeio & Ponto de encontro',
-      'Status'
+    // Verifica ordem estrita de leitura 1..8 no card pendente (SAI-003)
+    var pendingBtn = doc.querySelector('button[data-departure-id="SAI-003"]');
+    assert(pendingBtn !== null, 'Botão de SAI-003 deve existir');
+    var expectedClasses = [
+      'dep-time',
+      'dep-status',
+      'dep-heading',
+      'dep-resource',
+      'dep-owner',
+      'dep-occupancy',
+      'dep-location',
+      'dep-alert dep-alert--pending'
     ];
-
-    for (var i = 0; i < firstRow.children.length; i += 1) {
-      var cell = firstRow.children[i];
-      if (i > 0) {
-        assertEqual(cell.tagName, 'TD', 'Célula ' + i + ' deve ser TD');
-        assertEqual(cell.getAttribute('role'), 'cell', 'Célula ' + i + ' deve declarar role="cell"');
-      }
-      var mobileLabel = cell.children[0];
-      assert(mobileLabel, 'Célula ' + i + ' deve conter rótulo mobile');
-      assertEqual(mobileLabel.className, 'cell-mobile-label', 'Rótulo mobile deve usar classe cell-mobile-label');
-      assertEqual(mobileLabel.getAttribute('aria-hidden'), 'true', 'Rótulo mobile deve ter aria-hidden="true"');
-      assertEqual(mobileLabel.textContent, expectedLabels[i], 'Texto do rótulo mobile incorreto na coluna ' + i);
+    assertEqual(pendingBtn.children.length, expectedClasses.length, 'Card pendente deve ter os 8 blocos na ordem');
+    for (var c = 0; c < expectedClasses.length; c += 1) {
+      assertEqual(pendingBtn.children[c].className, expectedClasses[c], 'Ordem de leitura incorreta no índice ' + c);
     }
+
+    // Verifica preservação de foco de teclado ao selecionar uma saída (achado do Claude)
+    var targetBtn = doc.querySelector('button[data-departure-id="SAI-005"]');
+    assert(targetBtn !== null, 'Botão de SAI-005 deve existir');
+    targetBtn.focus();
+    assertEqual(doc.activeElement, targetBtn, 'Foco inicial deve estar em SAI-005');
+
+    targetBtn.dispatch('click');
+    assertEqual(app.getState().selectedId, 'SAI-005', 'Estado deve atualizar para SAI-005');
+    assertEqual(
+      doc.activeElement,
+      targetBtn,
+      'Foco de teclado NÃO pode se perder ao selecionar uma saída (deve permanecer na mesma instância do botão)'
+    );
+    assertEqual(targetBtn.getAttribute('aria-pressed'), 'true', 'Botão selecionado deve ter aria-pressed="true"');
+
+    // Mesmo após um render() completo, foco de teclado deve ser restaurado para o botão da mesma saída
+    app.render();
+    assert(doc.activeElement !== null, 'Foco deve ser restaurado após render completo');
+    assertEqual(
+      doc.activeElement.getAttribute('data-departure-id'),
+      'SAI-005',
+      'Foco restaurado deve apontar para SAI-005'
+    );
+
+    // Filtrar apenas "em_rota" (somente 08:00, já passada em relação a 09:10):
+    // Próxima saída NÃO pode mostrar 08:00!
+    doc.statusButtons[4].dispatch('click');
+    assertEqual(doc.elements['next-departure-time'].textContent, '--:--', 'Próxima saída não pode exibir 08:00 passada');
+    assert(
+      doc.elements['next-departure-heading'].textContent.indexOf('Nenhuma próxima saída') !== -1,
+      'Deve informar ausência de próxima saída futura'
+    );
+
+    // Reset restaura visão completa e próxima saída SAI-002 (09:20)
+    app.resetFilters();
+    assertEqual(doc.elements['next-departure-time'].textContent, '09:20', 'Reset deve restaurar próxima saída 09:20');
+    assertEqual(app.getState().selectedId, 'SAI-002', 'Reset deve restaurar seleção inicial SAI-002');
   });
 
   log('Resumo JS: ' + passed + ' testes passaram.');

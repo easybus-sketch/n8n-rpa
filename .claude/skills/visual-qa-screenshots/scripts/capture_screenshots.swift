@@ -1,0 +1,303 @@
+import AppKit
+import Foundation
+import WebKit
+
+struct CaptureSpec {
+    let filename: String
+    let label: String
+    let width: CGFloat
+    let minHeight: CGFloat
+    let fullPage: Bool
+    let testKeyboardFocus: Bool
+}
+
+final class VisualQACapturer: NSObject, WKNavigationDelegate {
+    private let htmlURL: URL
+    private let readAccessURL: URL
+    private let outputDir: URL
+    private let specs: [CaptureSpec]
+    private var currentIndex = 0
+    private var window: NSWindow!
+    private var webView: WKWebView!
+    private var hasFailure = false
+    private var reports: [[String: Any]] = []
+
+    init(htmlURL: URL, outputDir: URL, specs: [CaptureSpec]) {
+        self.htmlURL = htmlURL
+        self.readAccessURL = htmlURL.deletingLastPathComponent()
+        self.outputDir = outputDir
+        self.specs = specs
+        super.init()
+    }
+
+    func start() {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.preferences.javaScriptCanOpenWindowsAutomatically = false
+        let initialRect = NSRect(x: 0, y: 0, width: 1440, height: 900)
+        webView = WKWebView(frame: initialRect, configuration: config)
+        webView.navigationDelegate = self
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 25.0) {
+            fputs("ERRO: timeout ao aguardar renderização WebKit.\n", stderr)
+            exit(1)
+        }
+
+        window = NSWindow(
+            contentRect: initialRect,
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.contentView = webView
+        window.isReleasedWhenClosed = false
+        window.backingType = .buffered
+
+        runNext()
+    }
+
+    private func runNext() {
+        guard currentIndex < specs.count else {
+            writeJSONReport()
+            exit(hasFailure ? 1 : 0)
+        }
+
+        let spec = specs[currentIndex]
+        let rect = NSRect(x: 0, y: 0, width: spec.width, height: spec.minHeight)
+        window.setContentSize(rect.size)
+        webView.frame = rect
+        webView.loadFileURL(htmlURL, allowingReadAccessTo: readAccessURL)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        let spec = specs[currentIndex]
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            self.measureAndCapture(spec: spec)
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        fputs("ERRO ao carregar página: \(error.localizedDescription)\n", stderr)
+        hasFailure = true
+        currentIndex += 1
+        runNext()
+    }
+
+    private func measureAndCapture(spec: CaptureSpec) {
+        let metricsJS = """
+        (() => {
+          const docEl = document.documentElement;
+          const body = document.body;
+          const clientWidth = docEl.clientWidth;
+          const scrollWidth = Math.max(docEl.scrollWidth, body ? body.scrollWidth : 0);
+          const scrollHeight = Math.max(docEl.scrollHeight, body ? body.scrollHeight : 0);
+          const departures = document.querySelectorAll('[data-departure-id]').length;
+          const offendingElements = [];
+          const all = document.querySelectorAll('*');
+          for (let i = 0; i < all.length; i += 1) {
+            const el = all[i];
+            const style = window.getComputedStyle(el);
+            if (style.display === 'none' || style.visibility === 'hidden') continue;
+            if (el.classList && (el.classList.contains('skip-link') || el.classList.contains('sr-only'))) continue;
+            const rect = el.getBoundingClientRect();
+            if (rect.width === 0 || rect.height === 0) continue;
+            if (rect.right > clientWidth + 1.5 || rect.left < -1.5) {
+              const idPart = el.id ? '#' + el.id : '';
+              const clsPart = typeof el.className === 'string' && el.className.trim()
+                ? '.' + el.className.trim().split(/\\s+/).slice(0, 2).join('.')
+                : '';
+              offendingElements.push({
+                selector: el.tagName.toLowerCase() + idPart + clsPart,
+                left: Math.round(rect.left * 10) / 10,
+                right: Math.round(rect.right * 10) / 10,
+                clientWidth: clientWidth
+              });
+              if (offendingElements.length >= 10) break;
+            }
+          }
+          return {
+            clientWidth: clientWidth,
+            scrollWidth: scrollWidth,
+            scrollHeight: scrollHeight,
+            departures: departures,
+            offendingElements: offendingElements
+          };
+        })();
+        """
+
+        webView.evaluateJavaScript(metricsJS) { result, error in
+            if let error = error {
+                fputs("ERRO ao coletar métricas (\(spec.filename)): \(error.localizedDescription)\n", stderr)
+                self.hasFailure = true
+                self.currentIndex += 1
+                self.runNext()
+                return
+            }
+
+            let dict = result as? [String: Any] ?? [:]
+            let clientWidth = (dict["clientWidth"] as? NSNumber)?.doubleValue ?? Double(spec.width)
+            let scrollWidth = (dict["scrollWidth"] as? NSNumber)?.doubleValue ?? clientWidth
+            let scrollHeight = (dict["scrollHeight"] as? NSNumber)?.doubleValue ?? Double(spec.minHeight)
+            let departures = (dict["departures"] as? NSNumber)?.intValue ?? 0
+            let offendingElements = dict["offendingElements"] as? [[String: Any]] ?? []
+            let overflowX = scrollWidth > (clientWidth + 1.0) || !offendingElements.isEmpty
+
+            let targetHeight = spec.fullPage
+                ? max(spec.minHeight, CGFloat(ceil(scrollHeight)))
+                : spec.minHeight
+
+            let fullSize = NSSize(width: spec.width, height: targetHeight)
+            self.window.setContentSize(fullSize)
+            self.webView.frame = NSRect(origin: .zero, size: fullSize)
+
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
+                let snapshotConfig = WKSnapshotConfiguration()
+                snapshotConfig.rect = CGRect(origin: .zero, size: fullSize)
+                snapshotConfig.snapshotWidth = NSNumber(value: Double(spec.width))
+
+                self.webView.takeSnapshot(with: snapshotConfig) { image, snapError in
+                    var savedBytes = 0
+                    if let snapError = snapError {
+                        fputs("ERRO no snapshot (\(spec.filename)): \(snapError.localizedDescription)\n", stderr)
+                        self.hasFailure = true
+                    } else if let image = image,
+                              let tiff = image.tiffRepresentation,
+                              let bitmap = NSBitmapImageRep(data: tiff),
+                              let pngData = bitmap.representation(using: .png, properties: [:]) {
+                        let outURL = self.outputDir.appendingPathComponent(spec.filename)
+                        do {
+                            try pngData.write(to: outURL)
+                            savedBytes = pngData.count
+                        } catch {
+                            fputs("ERRO ao salvar PNG (\(spec.filename)): \(error.localizedDescription)\n", stderr)
+                            self.hasFailure = true
+                        }
+                    } else {
+                        fputs("ERRO ao converter imagem PNG (\(spec.filename))\n", stderr)
+                        self.hasFailure = true
+                    }
+
+                    self.verifyFocusIfNeeded(spec: spec) { focusPreserved in
+                        if overflowX {
+                            fputs("ERRO: overflow horizontal detectado em \(spec.filename) (scrollWidth=\(Int(scrollWidth)) clientWidth=\(Int(clientWidth)) offending=\(offendingElements.count))\n", stderr)
+                            self.hasFailure = true
+                        }
+                        if spec.testKeyboardFocus && !focusPreserved {
+                            fputs("ERRO: foco de teclado perdido ao selecionar saída em \(spec.filename)\n", stderr)
+                            self.hasFailure = true
+                        }
+
+                        print("QA_SCREENSHOT file=\(spec.filename) width=\(Int(spec.width)) height=\(Int(targetHeight)) clientWidth=\(Int(clientWidth)) scrollWidth=\(Int(scrollWidth)) overflowX=\(overflowX) offendingCount=\(offendingElements.count) departures=\(departures) focusPreserved=\(focusPreserved) bytes=\(savedBytes)")
+
+                        var entry: [String: Any] = [
+                            "label": spec.label,
+                            "file": spec.filename,
+                            "viewportWidth": Int(spec.width),
+                            "capturedHeight": Int(targetHeight),
+                            "clientWidth": Int(clientWidth),
+                            "scrollWidth": Int(scrollWidth),
+                            "overflowX": overflowX,
+                            "offendingElements": offendingElements,
+                            "departuresCount": departures,
+                            "bytes": savedBytes
+                        ]
+                        if spec.testKeyboardFocus {
+                            entry["focusPreserved"] = focusPreserved
+                        }
+                        self.reports.append(entry)
+
+                        self.currentIndex += 1
+                        self.runNext()
+                    }
+                }
+            }
+        }
+    }
+
+    private func verifyFocusIfNeeded(spec: CaptureSpec, completion: @escaping (Bool) -> Void) {
+        guard spec.testKeyboardFocus else {
+            completion(true)
+            return
+        }
+
+        let focusJS = """
+        (() => {
+          const triggers = document.querySelectorAll('button[data-departure-id]');
+          if (triggers.length < 2) return false;
+          const target = triggers[triggers.length - 1];
+          const targetId = target.getAttribute('data-departure-id');
+          target.focus();
+          target.click();
+          const active = document.activeElement;
+          return Boolean(active && active.getAttribute('data-departure-id') === targetId && active.getAttribute('aria-pressed') === 'true');
+        })();
+        """
+
+        webView.evaluateJavaScript(focusJS) { result, _ in
+            let ok = (result as? NSNumber)?.boolValue ?? false
+            completion(ok)
+        }
+    }
+
+    private func writeJSONReport() {
+        let formatter = ISO8601DateFormatter()
+        let payload: [String: Any] = [
+            "sourceHtml": htmlURL.lastPathComponent,
+            "generatedAt": formatter.string(from: Date()),
+            "allPassed": !hasFailure,
+            "viewports": reports
+        ]
+
+        let reportURL = outputDir.appendingPathComponent("qa-report.json")
+        do {
+            let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys])
+            try data.write(to: reportURL)
+            print("QA_REPORT file=qa-report.json allPassed=\(!hasFailure)")
+        } catch {
+            fputs("ERRO ao gravar qa-report.json: \(error.localizedDescription)\n", stderr)
+            hasFailure = true
+        }
+    }
+}
+
+let args = CommandLine.arguments
+guard args.count >= 3 else {
+    fputs("Uso: swift capture_screenshots.swift <caminho-index.html> <diretorio-saida>\n", stderr)
+    exit(2)
+}
+
+let htmlPath = URL(fileURLWithPath: args[1]).standardizedFileURL
+let outDir = URL(fileURLWithPath: args[2], isDirectory: true).standardizedFileURL
+
+guard FileManager.default.fileExists(atPath: htmlPath.path) else {
+    fputs("Arquivo HTML não encontrado: \(htmlPath.path)\n", stderr)
+    exit(2)
+}
+
+try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+
+let specs = [
+    CaptureSpec(
+        filename: "desktop-1440.png",
+        label: "desktop",
+        width: 1440,
+        minHeight: 900,
+        fullPage: true,
+        testKeyboardFocus: true
+    ),
+    CaptureSpec(
+        filename: "mobile-390.png",
+        label: "mobile",
+        width: 390,
+        minHeight: 844,
+        fullPage: true,
+        testKeyboardFocus: false
+    )
+]
+
+let app = NSApplication.shared
+app.setActivationPolicy(.prohibited)
+
+let capturer = VisualQACapturer(htmlURL: htmlPath, outputDir: outDir, specs: specs)
+capturer.start()
+app.run()

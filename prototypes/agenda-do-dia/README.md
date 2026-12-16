@@ -1,47 +1,44 @@
 # Protótipo isolado — Agenda do dia (`turismo-agenda-dia-001`)
 
-Protótipo visual e funcional **100% isolado e somente leitura** da tela **Agenda do dia**, redesenhado como **Central de Operação do Píer**, listando saídas fictícias de operação turística com **horário**, **cliente fictício** e **embarcação/veículo fictício**.
+Protótipo visual e funcional **100% isolado e somente leitura** da tela **Agenda do dia**, redesenhado integralmente como **Central de Operação do Píer**, sem grade de 4 KPIs grandes nem tabela genérica.
 
-## Escopo atendido (somente leitura)
-- **Cabeçalho de comando do píer** com data fictícia, horário de referência simulado, condição simulada do cais e aviso explícito de ambiente isolado e somente leitura
-- **Destaque "Embarque em andamento / Próxima saída"** com horário, janela de embarque, cliente, passageiros, recurso e deck/ponto de encontro
-- **Resumo operacional (KPIs)** com contadores reativos ao filtro: saídas, embarcações, veículos e passageiros fictícios
-- **Filtros locais** por busca textual (sem acento), tipo de recurso (`Todos`, `Embarcações`, `Veículos`), turno (`Dia todo`, `Manhã`, `Tarde`) e status (`Em embarque`, `Confirmada`, `Pendente`)
-- **Quadro cronológico de saídas** com semântica ARIA de tabela preservada no desktop e cartões acessíveis no mobile
-- **Radar lateral do píer (somente leitura)**:
-  - **Ficha da saída selecionada** (consulta detalhada com lotação simulada e observação operacional)
-  - **Decks e pontos de encontro** agregados pelo filtro atual
-  - **Cadência por turno** (Manhã vs. Tarde)
-- **Dados estritamente fictícios** em `data/mock-departures.js`, sem integração externa, CDN, persistência ou ações de escrita
+## Arquitetura da tela (somente leitura)
+- **Resumo compacto operacional**: barra horizontal enxuta com saídas por turno, frota alocada, ocupação/vagas e pendências abertas.
+- **Faixa de atenção imediata**:
+  - **Próxima saída**: considera exclusivamente saídas com horário igual ou posterior ao horário simulado (`09:10`), sem exibir saídas já passadas.
+  - **Exceções e pendências**: acesso rápido às saídas pendentes com filtro dedicado.
+- **Linha do tempo agrupada por Manhã, Tarde e Noite**:
+  - Marcador explícito do horário simulado atual (`09:10 · Agora`) na posição cronológica correta.
+  - Ordem de leitura por saída: horário grande, status com texto e ícone, passeio e cliente, embarcação/veículo, responsável, ocupação/capacidade com barra e vagas, ponto de encontro, pendência e próxima ação quando aplicável.
+- **Desktop (`>= 1024px`)**: navegação lateral estreita (`Agenda`, `Reservas`, `Clientes`, `Embarcações/Veículos`, `Financeiro`, `Configurações` — apenas `Agenda` ativa no protótipo), topo com data e busca, filtros em chips e painel lateral fixo de detalhes ao selecionar uma saída, preservando o foco de teclado.
+- **Mobile (`390px`)**: cards cronológicos curtos sem repetir rótulos de tabela (1ª linha: horário/status/ocupação; 2ª linha: passeio/cliente; 3ª linha: recurso/responsável/ponto de encontro; faixa de pendência em destaque quando aplicável), alvos de toque grandes (`>= 44px`), contraste alto e gaveta contextual de detalhes com retorno de foco.
+- **Dados 100% fictícios e isolados** em `prototypes/agenda-do-dia/data/mock-departures.js`, sem banco real, API externa, login, pagamento ou dados reais de clientes.
 
-## Fora de escopo
-- Banco de dados real, APIs ou alteração de produção
-- Dados reais de clientes
-- Publicação, aplicativo do cliente, edição/escrita ou pagamentos
+## Base de governança e skills no repositório
+- Instruções na raiz: `AGENTS.md` e `CLAUDE.md`
+- Documentação compartilhada: `docs/design-system-pier.md` e `docs/rpa-workflow-contract.md`
+- Skills em `.agents/skills/` e espelho idêntico em `.claude/skills/`:
+  - `frontend-product-design/SKILL.md`
+  - `visual-qa-screenshots/SKILL.md` (com `scripts/capture_screenshots.swift`)
+  - `accessibility-qa/SKILL.md`
+  - `rpa-orchestration/SKILL.md`
 
-## Skills próprias adicionadas ao repositório
-As skills reutilizáveis da operação foram adicionadas em `.agents/skills/`:
-- `.agents/skills/design-operacao-pier/SKILL.md` — direção visual e sistema de design operacional do píer
-- `.agents/skills/qa-visual/SKILL.md` — procedimento de QA visual e script WebKit (`scripts/capture_screenshots.swift`)
-- `.agents/skills/acessibilidade-ui/SKILL.md` — checklist WCAG 2.1 AA para interfaces operacionais e tabelas responsivas
-- `.agents/skills/orquestracao-entrega/SKILL.md` — governança de escopo, segurança, testes e relatório de entrega
-
-## Evidências visuais (QA Desktop e Mobile)
-Screenshots capturados localmente via WebKit (`overflowX = false` e `tableOverflowX = false` em ambos os viewports):
+## Evidências visuais verificáveis (QA Desktop e Mobile)
 - Desktop (`1440px`): `prototypes/agenda-do-dia/screenshots/desktop-1440.png`
 - Mobile (`390px`): `prototypes/agenda-do-dia/screenshots/mobile-390.png`
+- Relatório verificável de métricas (`overflowX: false`, `offendingElements: []`, `focusPreserved: true`): `prototypes/agenda-do-dia/screenshots/qa-report.json`
 
-Para regenerar os screenshots localmente no macOS:
+Para regenerar screenshots e relatório localmente no macOS (100% offline via WebKit):
 
 ```bash
 swift -module-cache-path /tmp/swift-module-cache \
-  .agents/skills/qa-visual/scripts/capture_screenshots.swift \
+  .agents/skills/visual-qa-screenshots/scripts/capture_screenshots.swift \
   prototypes/agenda-do-dia/index.html \
   prototypes/agenda-do-dia/screenshots
 ```
 
 ## Como abrir no navegador
-Abra diretamente o arquivo `prototypes/agenda-do-dia/index.html` no navegador ou sirva localmente com Python:
+Abra `prototypes/agenda-do-dia/index.html` diretamente no navegador ou sirva localmente com Python:
 
 ```bash
 python3 -m http.server 8080 --directory prototypes/agenda-do-dia
@@ -56,7 +53,7 @@ A partir da raiz do repositório:
 python3 -m unittest discover -s prototypes/agenda-do-dia/tests -v
 ```
 
-Também é possível executar diretamente a suíte JavaScript (com `node` ou macOS `jsc`):
+Execução direta da suíte JavaScript (com `node` ou macOS `jsc`):
 
 ```bash
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc prototypes/agenda-do-dia/tests/agenda-dia.test.js

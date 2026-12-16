@@ -1,0 +1,36 @@
+{
+  "allPassed" : true,
+  "generatedAt" : "2026-12-16T21:54:51Z",
+  "sourceHtml" : "index.html",
+  "viewports" : [
+    {
+      "bytes" : 1314181,
+      "capturedHeight" : 2182,
+      "clientWidth" : 1440,
+      "departuresCount" : 9,
+      "file" : "desktop-1440.png",
+      "focusPreserved" : true,
+      "label" : "desktop",
+      "offendingElements" : [
+
+      ],
+      "overflowX" : false,
+      "scrollWidth" : 1440,
+      "viewportWidth" : 1440
+    },
+    {
+      "bytes" : 934603,
+      "capturedHeight" : 3649,
+      "clientWidth" : 390,
+      "departuresCount" : 9,
+      "file" : "mobile-390.png",
+      "label" : "mobile",
+      "offendingElements" : [
+
+      ],
+      "overflowX" : false,
+      "scrollWidth" : 390,
+      "viewportWidth" : 390
+    }
+  ]
+}
