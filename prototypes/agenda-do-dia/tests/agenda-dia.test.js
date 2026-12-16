@@ -261,5 +261,44 @@
     assertEqual(doc.elements['empty-state'].hidden, true, 'Estado vazio deve voltar a ficar oculto');
   });
 
+  test('linhas renderizadas preservam papéis ARIA de tabela e rótulos mobile aria-hidden', function () {
+    var doc = createFakeDocument();
+    AgendaDia.initAgendaApp(doc, MOCK_AGENDA_DATA);
+
+    var rows = doc.elements['departures-tbody'].children;
+    assert(rows.length > 0, 'Deve haver ao menos uma linha renderizada');
+
+    var firstRow = rows[0];
+    assertEqual(firstRow.tagName, 'TR', 'Linha deve ser elemento TR');
+    assertEqual(firstRow.getAttribute('role'), 'row', 'Linha deve declarar role="row"');
+    assertEqual(firstRow.children.length, 5, 'Linha deve conter 5 células');
+
+    var rowHeader = firstRow.children[0];
+    assertEqual(rowHeader.tagName, 'TH', 'Primeira célula deve ser TH');
+    assertEqual(rowHeader.getAttribute('scope'), 'row', 'Primeira célula deve declarar scope="row"');
+    assertEqual(rowHeader.getAttribute('role'), 'rowheader', 'Primeira célula deve declarar role="rowheader"');
+
+    var expectedLabels = [
+      'Horário',
+      'Cliente (fictício)',
+      'Embarcação / Veículo (fictício)',
+      'Passeio & Ponto de encontro',
+      'Status'
+    ];
+
+    for (var i = 0; i < firstRow.children.length; i += 1) {
+      var cell = firstRow.children[i];
+      if (i > 0) {
+        assertEqual(cell.tagName, 'TD', 'Célula ' + i + ' deve ser TD');
+        assertEqual(cell.getAttribute('role'), 'cell', 'Célula ' + i + ' deve declarar role="cell"');
+      }
+      var mobileLabel = cell.children[0];
+      assert(mobileLabel, 'Célula ' + i + ' deve conter rótulo mobile');
+      assertEqual(mobileLabel.className, 'cell-mobile-label', 'Rótulo mobile deve usar classe cell-mobile-label');
+      assertEqual(mobileLabel.getAttribute('aria-hidden'), 'true', 'Rótulo mobile deve ter aria-hidden="true"');
+      assertEqual(mobileLabel.textContent, expectedLabels[i], 'Texto do rótulo mobile incorreto na coluna ' + i);
+    }
+  });
+
   log('Resumo JS: ' + passed + ' testes passaram.');
 })();

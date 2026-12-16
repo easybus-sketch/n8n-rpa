@@ -104,17 +104,17 @@
       </div>
 
       <div class="table-wrapper" id="table-wrapper">
-        <table class="schedule-table" aria-describedby="schedule-heading">
-          <thead>
-            <tr>
-              <th scope="col">Horário</th>
-              <th scope="col">Cliente (fictício)</th>
-              <th scope="col">Embarcação / Veículo (fictício)</th>
-              <th scope="col">Passeio &amp; Ponto de encontro</th>
-              <th scope="col">Status</th>
+        <table class="schedule-table" role="table" aria-labelledby="schedule-heading">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">Horário</th>
+              <th scope="col" role="columnheader">Cliente (fictício)</th>
+              <th scope="col" role="columnheader">Embarcação / Veículo (fictício)</th>
+              <th scope="col" role="columnheader">Passeio &amp; Ponto de encontro</th>
+              <th scope="col" role="columnheader">Status</th>
             </tr>
           </thead>
-          <tbody id="departures-tbody"></tbody>
+          <tbody id="departures-tbody" role="rowgroup"></tbody>
         </table>
       </div>
 

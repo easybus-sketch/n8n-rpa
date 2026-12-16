@@ -90,6 +90,25 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
         self.assertNotIn("http://", html)
         self.assertNotIn("https://", html)
 
+    def test_mobile_table_semantics_preserved(self):
+        html = (PROTOTYPE_DIR / "index.html").read_text(encoding="utf-8")
+        css = (PROTOTYPE_DIR / "styles.css").read_text(encoding="utf-8")
+
+        self.assertIn('role="table"', html)
+        self.assertIn('aria-labelledby="schedule-heading"', html)
+        self.assertIn('<thead role="rowgroup">', html)
+        self.assertIn('<tbody id="departures-tbody" role="rowgroup">', html)
+        self.assertEqual(html.count('role="columnheader"'), 5)
+
+        # No mobile, o cabeçalho permanece acessível (visually hidden) em vez de display: none
+        self.assertIsNone(
+            re.search(r"\.schedule-table\s+thead\s*\{[^}]*display\s*:\s*none", css, re.DOTALL),
+            "thead não deve usar display: none no mobile",
+        )
+        self.assertIn("clip-path: inset(50%)", css)
+        self.assertIn(".cell-mobile-label", css)
+        self.assertNotIn("attr(data-label)", css)
+
     def test_mock_data_is_isolated_and_fictitious(self):
         mock_src = (PROTOTYPE_DIR / "data" / "mock-departures.js").read_text(encoding="utf-8")
         self.assertIn("isMockData: true", mock_src)

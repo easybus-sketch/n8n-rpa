@@ -137,21 +137,31 @@
     return el;
   }
 
+  function appendMobileLabel(doc, cell, labelText) {
+    var label = createEl(doc, 'span', 'cell-mobile-label', labelText);
+    label.setAttribute('aria-hidden', 'true');
+    cell.appendChild(label);
+  }
+
   function renderDepartureRow(doc, item) {
     var tr = doc.createElement('tr');
+    tr.setAttribute('role', 'row');
     tr.setAttribute('data-departure-id', item.id || '');
     tr.setAttribute('data-resource-type', item.recursoTipo || '');
 
     // Horário
-    var tdTime = createEl(doc, 'td', 'time-cell');
-    tdTime.setAttribute('data-label', 'Horário');
-    tdTime.appendChild(createEl(doc, 'span', 'time-badge', item.horario));
-    tdTime.appendChild(createEl(doc, 'span', 'departure-id', item.id));
-    tr.appendChild(tdTime);
+    var thTime = createEl(doc, 'th', 'time-cell');
+    thTime.setAttribute('scope', 'row');
+    thTime.setAttribute('role', 'rowheader');
+    appendMobileLabel(doc, thTime, 'Horário');
+    thTime.appendChild(createEl(doc, 'span', 'time-badge', item.horario));
+    thTime.appendChild(createEl(doc, 'span', 'departure-id', item.id));
+    tr.appendChild(thTime);
 
     // Cliente fictício
     var tdClient = createEl(doc, 'td');
-    tdClient.setAttribute('data-label', 'Cliente (fictício)');
+    tdClient.setAttribute('role', 'cell');
+    appendMobileLabel(doc, tdClient, 'Cliente (fictício)');
     tdClient.appendChild(createEl(doc, 'div', 'cell-primary', item.cliente));
     var paxLabel = item.passageiros === 1 ? '1 passageiro fictício' : item.passageiros + ' passageiros fictícios';
     tdClient.appendChild(createEl(doc, 'div', 'cell-secondary', paxLabel));
@@ -159,7 +169,8 @@
 
     // Embarcação / Veículo fictício
     var tdResource = createEl(doc, 'td');
-    tdResource.setAttribute('data-label', 'Embarcação / Veículo (fictício)');
+    tdResource.setAttribute('role', 'cell');
+    appendMobileLabel(doc, tdResource, 'Embarcação / Veículo (fictício)');
     var badgeClass =
       item.recursoTipo === 'embarcacao'
         ? 'resource-badge resource-badge--embarcacao'
@@ -174,7 +185,8 @@
 
     // Passeio e ponto de encontro
     var tdTour = createEl(doc, 'td');
-    tdTour.setAttribute('data-label', 'Passeio & Ponto de encontro');
+    tdTour.setAttribute('role', 'cell');
+    appendMobileLabel(doc, tdTour, 'Passeio & Ponto de encontro');
     tdTour.appendChild(createEl(doc, 'div', 'cell-primary', item.passeio || 'Roteiro fictício'));
     if (item.pontoEncontro) {
       tdTour.appendChild(createEl(doc, 'div', 'cell-secondary', 'Encontro: ' + item.pontoEncontro));
@@ -186,7 +198,8 @@
 
     // Status
     var tdStatus = createEl(doc, 'td');
-    tdStatus.setAttribute('data-label', 'Status');
+    tdStatus.setAttribute('role', 'cell');
+    appendMobileLabel(doc, tdStatus, 'Status');
     var statusMeta = getStatusMeta(item.status);
     tdStatus.appendChild(createEl(doc, 'span', 'status-badge ' + statusMeta.className, statusMeta.label));
     tr.appendChild(tdStatus);

@@ -349,6 +349,7 @@ body {
 }
 
 .table-wrapper {
+  position: relative;
   width: 100%;
   overflow-x: auto;
 }
@@ -359,7 +360,7 @@ body {
   text-align: left;
 }
 
-.schedule-table th {
+.schedule-table thead th {
   padding: 12px 18px;
   font-size: 0.76rem;
   font-weight: 700;
@@ -371,18 +372,26 @@ body {
   white-space: nowrap;
 }
 
-.schedule-table td {
+.schedule-table tbody th,
+.schedule-table tbody td {
   padding: 16px 18px;
   border-bottom: 1px solid var(--border);
   vertical-align: top;
+  font-weight: 400;
+  text-align: left;
 }
 
+.schedule-table tbody tr:last-child th,
 .schedule-table tbody tr:last-child td {
   border-bottom: none;
 }
 
 .schedule-table tbody tr:hover {
   background-color: #f8fbff;
+}
+
+.cell-mobile-label {
+  display: none;
 }
 
 .time-cell {
@@ -528,29 +537,43 @@ body {
   }
 
   .schedule-table thead {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
   }
 
   .schedule-table,
   .schedule-table tbody,
-  .schedule-table tr,
-  .schedule-table td {
+  .schedule-table tbody tr,
+  .schedule-table tbody th,
+  .schedule-table tbody td {
     display: block;
     width: 100%;
   }
 
-  .schedule-table tr {
+  .schedule-table tbody tr {
     padding: 14px 16px;
     border-bottom: 1px solid var(--border);
   }
 
-  .schedule-table td {
+  .schedule-table tbody tr:last-child {
+    border-bottom: none;
+  }
+
+  .schedule-table tbody th,
+  .schedule-table tbody td {
     padding: 6px 0;
     border-bottom: none;
   }
 
-  .schedule-table td::before {
-    content: attr(data-label);
+  .cell-mobile-label {
     display: block;
     font-size: 0.72rem;
     font-weight: 700;
