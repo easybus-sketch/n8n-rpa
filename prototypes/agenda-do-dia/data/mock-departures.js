@@ -1,5 +1,6 @@
 /**
- * Dados 100% fictícios e isolados para o protótipo da tela "Agenda do dia".
+ * Dados 100% fictícios e isolados para o protótipo da tela "Agenda do dia"
+ * (Central de Operação do Píer — modo somente leitura).
  * Não utiliza banco de dados real, APIs externas ou dados reais de clientes.
  */
 (function (root) {
@@ -7,15 +8,23 @@
 
   var MOCK_AGENDA_DATA = Object.freeze({
     isMockData: true,
+    isReadOnly: true,
     environmentLabel: 'Protótipo isolado • Dados fictícios',
+    readOnlyLabel: 'Somente leitura',
+    pierName: 'Píer Central & Base Terrestre (Fictício)',
+    operationalClock: '08:25',
+    pierConditionLabel: 'Maré calma • Operação simulada em curso',
     referenceDate: '2026-12-16',
     referenceDateLabel: 'Quarta-feira, 16 de dezembro de 2026',
     departures: Object.freeze([
       Object.freeze({
         id: 'SAI-001',
         horario: '08:00',
+        turno: 'manha',
+        embarqueJanela: '07:45 – 08:00',
         cliente: 'Grupo Aurora Fictício (Família Silva-Exemplo)',
         passageiros: 6,
+        capacidadeFicticia: 8,
         recursoTipo: 'embarcacao',
         recursoTipoLabel: 'Embarcação',
         recursoNome: 'Lancha Brisa Azul (Fictícia)',
@@ -28,8 +37,11 @@
       Object.freeze({
         id: 'SAI-002',
         horario: '08:30',
+        turno: 'manha',
+        embarqueJanela: '08:15 – 08:30',
         cliente: 'Agência Horizonte Demo Ltda.',
         passageiros: 12,
+        capacidadeFicticia: 15,
         recursoTipo: 'veiculo',
         recursoTipoLabel: 'Veículo',
         recursoNome: 'Van Mirante 04 (Fictícia)',
@@ -42,8 +54,11 @@
       Object.freeze({
         id: 'SAI-003',
         horario: '09:15',
+        turno: 'manha',
+        embarqueJanela: '09:00 – 09:15',
         cliente: 'Casal Mendes Fictício',
         passageiros: 2,
+        capacidadeFicticia: 12,
         recursoTipo: 'embarcacao',
         recursoTipoLabel: 'Embarcação',
         recursoNome: 'Catamarã Vento Sul (Fictício)',
@@ -56,8 +71,11 @@
       Object.freeze({
         id: 'SAI-004',
         horario: '10:00',
+        turno: 'manha',
+        embarqueJanela: '09:40 – 10:00',
         cliente: 'Excursão Colégio Modelo Fictício',
         passageiros: 24,
+        capacidadeFicticia: 28,
         recursoTipo: 'veiculo',
         recursoTipoLabel: 'Veículo',
         recursoNome: 'Micro-ônibus Serra Verde (Fictício)',
@@ -70,8 +88,11 @@
       Object.freeze({
         id: 'SAI-005',
         horario: '13:30',
+        turno: 'tarde',
+        embarqueJanela: '13:10 – 13:30',
         cliente: 'Turma Litoral Imaginário',
         passageiros: 10,
+        capacidadeFicticia: 18,
         recursoTipo: 'embarcacao',
         recursoTipoLabel: 'Embarcação',
         recursoNome: 'Escuna Maré Mansa (Fictícia)',
@@ -84,8 +105,11 @@
       Object.freeze({
         id: 'SAI-006',
         horario: '15:00',
+        turno: 'tarde',
+        embarqueJanela: '14:45 – 15:00',
         cliente: 'Visitante Teste — Mariana Fictícia',
         passageiros: 4,
+        capacidadeFicticia: 6,
         recursoTipo: 'veiculo',
         recursoTipoLabel: 'Veículo',
         recursoNome: 'SUV Trilha Dourada 4x4 (Fictício)',
@@ -98,8 +122,11 @@
       Object.freeze({
         id: 'SAI-007',
         horario: '16:45',
+        turno: 'tarde',
+        embarqueJanela: '16:25 – 16:45',
         cliente: 'Evento Corporativo Sol Nascente Demo',
         passageiros: 16,
+        capacidadeFicticia: 20,
         recursoTipo: 'embarcacao',
         recursoTipoLabel: 'Embarcação',
         recursoNome: 'Lancha Brisa Azul (Fictícia)',

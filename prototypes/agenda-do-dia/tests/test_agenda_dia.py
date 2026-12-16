@@ -1,7 +1,7 @@
-"""Testes automatizados do protótipo isolado 'Agenda do dia'.
+"""Testes automatizados do protótipo isolado 'Agenda do dia' (Central de Operação do Píer).
 
-Valida estrutura HTML/CSS, resolução local dos assets, isolamento dos dados fictícios
-e execução dos testes JS (sem dependências externas).
+Valida estrutura HTML/CSS, acessibilidade, escopo somente leitura, skills do repositório,
+isolamento dos dados fictícios e execução dos testes JS (sem dependências externas).
 """
 
 import re
@@ -14,6 +14,8 @@ from pathlib import Path
 
 PROTOTYPE_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = PROTOTYPE_DIR.parent.parent
+SKILLS_DIR = REPO_ROOT / ".agents" / "skills"
+SCREENSHOTS_DIR = PROTOTYPE_DIR / "screenshots"
 JSC_PATH = Path("/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc")
 
 
@@ -24,10 +26,12 @@ class StructureParser(HTMLParser):
         self.scripts = []
         self.stylesheets = []
         self.headings = []
+        self.tags = []
         self._capture_heading = False
 
     def handle_starttag(self, tag, attrs):
         attr_map = dict(attrs)
+        self.tags.append((tag, attr_map))
         if "id" in attr_map:
             self.ids.add(attr_map["id"])
         if tag == "script" and "src" in attr_map:
@@ -71,7 +75,11 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
 
         required_ids = {
             "environment-badge",
+            "readonly-badge",
             "agenda-date-label",
+            "pier-clock-label",
+            "pier-condition-label",
+            "spotlight-card",
             "departures-tbody",
             "search-input",
             "status-filter",
@@ -81,19 +89,36 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
             "kpi-veiculos",
             "kpi-passageiros",
             "kpi-passageiros-hint",
+            "departure-inspector",
+            "pier-locations-list",
+            "shift-morning-meta",
+            "shift-afternoon-meta",
         }
         self.assertTrue(required_ids.issubset(parser.ids), f"IDs ausentes: {required_ids - parser.ids}")
+        self.assertIn("Central de Operação do Píer", html)
         self.assertIn("Passageiros no filtro", html)
+        self.assertIn("Somente leitura", html)
         self.assertNotIn("contagem fictícia do dia", html)
+
+        # Garante escopo estritamente somente leitura (sem formulários de escrita/submissão)
+        form_tags = [t for t, _ in parser.tags if t == "form"]
+        self.assertEqual(form_tags, [], "Protótipo somente leitura não deve conter formulários de escrita")
 
         # Garante que não há chamadas externas (CDN, fontes externas, APIs)
         self.assertNotIn("http://", html)
         self.assertNotIn("https://", html)
 
-    def test_mobile_table_semantics_preserved(self):
+    def test_accessibility_and_mobile_table_semantics_preserved(self):
         html = (PROTOTYPE_DIR / "index.html").read_text(encoding="utf-8")
         css = (PROTOTYPE_DIR / "styles.css").read_text(encoding="utf-8")
 
+        # Skip link e landmarks
+        self.assertIn('class="skip-link"', html)
+        self.assertIn('href="#main-content"', html)
+        self.assertIn('<main id="main-content"', html)
+        self.assertIn('aria-live="polite"', html)
+
+        # Semântica ARIA de tabela preservada
         self.assertIn('role="table"', html)
         self.assertIn('aria-labelledby="schedule-heading"', html)
         self.assertIn('<thead role="rowgroup">', html)
@@ -108,10 +133,12 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
         self.assertIn("clip-path: inset(50%)", css)
         self.assertIn(".cell-mobile-label", css)
         self.assertNotIn("attr(data-label)", css)
+        self.assertIn("prefers-reduced-motion: reduce", css)
 
     def test_mock_data_is_isolated_and_fictitious(self):
         mock_src = (PROTOTYPE_DIR / "data" / "mock-departures.js").read_text(encoding="utf-8")
         self.assertIn("isMockData: true", mock_src)
+        self.assertIn("isReadOnly: true", mock_src)
         self.assertIn("recursoTipo: 'embarcacao'", mock_src)
         self.assertIn("recursoTipo: 'veiculo'", mock_src)
 
@@ -120,9 +147,39 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
         self.assertIsNone(re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", mock_src))
         self.assertIsNone(re.search(r"(sk_|ghp_|AKIA|Bearer\s+[A-Za-z0-9])", mock_src))
 
-        # Nenhum arquivo .env no protótipo
+        # Nenhum arquivo .env no repositório/protótipo
         env_files = list(PROTOTYPE_DIR.rglob(".env*"))
         self.assertEqual(env_files, [], f"Arquivos .env não permitidos: {env_files}")
+
+    def test_repository_skills_are_present_and_well_formed(self):
+        expected_skills = [
+            "design-operacao-pier",
+            "qa-visual",
+            "acessibilidade-ui",
+            "orquestracao-entrega",
+        ]
+        for skill_name in expected_skills:
+            skill_file = SKILLS_DIR / skill_name / "SKILL.md"
+            self.assertTrue(skill_file.is_file(), f"Skill esperada não encontrada: {skill_file}")
+            content = skill_file.read_text(encoding="utf-8")
+            self.assertTrue(content.startswith("---\n"), f"Frontmatter ausente em {skill_file}")
+            self.assertIn(f"name: {skill_name}", content)
+            self.assertIn("description:", content)
+
+        capture_script = SKILLS_DIR / "qa-visual" / "scripts" / "capture_screenshots.swift"
+        self.assertTrue(capture_script.is_file(), "Script auxiliar de QA visual não encontrado")
+
+    def test_desktop_and_mobile_screenshot_evidence_exist(self):
+        expected_pngs = [
+            SCREENSHOTS_DIR / "desktop-1440.png",
+            SCREENSHOTS_DIR / "mobile-390.png",
+        ]
+        png_signature = b"\x89PNG\r\n\x1a\n"
+        for png_path in expected_pngs:
+            self.assertTrue(png_path.is_file(), f"Evidência PNG não encontrada: {png_path}")
+            data = png_path.read_bytes()
+            self.assertTrue(data.startswith(png_signature), f"Arquivo não é PNG válido: {png_path}")
+            self.assertGreater(len(data), 10_000, f"PNG suspeitosamente pequeno: {png_path}")
 
     def test_javascript_unit_and_dom_suite(self):
         js_test_file = PROTOTYPE_DIR / "tests" / "agenda-dia.test.js"
