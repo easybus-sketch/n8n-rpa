@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agenda do dia — Protótipo isolado (Turismo)</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="isolation-banner" role="note" aria-label="Aviso de protótipo isolado">
+    <div class="container isolation-banner__inner">
+      <span class="isolation-badge" id="environment-badge">Protótipo isolado • Dados fictícios</span>
+      <span class="isolation-banner__text">
+        Ambiente de demonstração sem integração com banco real, pagamentos ou dados de clientes.
+      </span>
+    </div>
+  </div>
+
+  <header class="page-header">
+    <div class="container page-header__inner">
+      <div>
+        <p class="eyebrow">Operação de Turismo • Visualização Diária</p>
+        <h1 class="page-title">Agenda do dia</h1>
+        <p class="page-subtitle" id="agenda-date-label">Carregando data fictícia...</p>
+      </div>
+      <div class="header-meta" aria-live="polite">
+        <span class="pill pill--neutral" id="visible-count-pill">0 saídas exibidas</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <section class="summary-grid" aria-label="Resumo operacional do dia">
+      <article class="summary-card">
+        <span class="summary-card__label">Saídas no filtro</span>
+        <strong class="summary-card__value" id="kpi-total">0</strong>
+        <span class="summary-card__hint" id="kpi-total-hint">de 0 programadas no dia</span>
+      </article>
+      <article class="summary-card">
+        <span class="summary-card__label">Embarcações</span>
+        <strong class="summary-card__value summary-card__value--sea" id="kpi-embarcacoes">0</strong>
+        <span class="summary-card__hint">saídas náuticas fictícias</span>
+      </article>
+      <article class="summary-card">
+        <span class="summary-card__label">Veículos</span>
+        <strong class="summary-card__value summary-card__value--land" id="kpi-veiculos">0</strong>
+        <span class="summary-card__hint">saídas terrestres fictícias</span>
+      </article>
+      <article class="summary-card">
+        <span class="summary-card__label">Passageiros previstos</span>
+        <strong class="summary-card__value" id="kpi-passageiros">0</strong>
+        <span class="summary-card__hint">contagem fictícia do dia</span>
+      </article>
+    </section>
+
+    <section class="toolbar" aria-label="Filtros da agenda">
+      <div class="toolbar__group toolbar__search">
+        <label class="field-label" for="search-input">Buscar saída</label>
+        <input
+          id="search-input"
+          class="text-input"
+          type="search"
+          placeholder="Buscar por horário, cliente fictício, embarcação, veículo ou passeio..."
+          autocomplete="off"
+        />
+      </div>
+
+      <div class="toolbar__group">
+        <span class="field-label" id="resource-filter-label">Tipo de recurso</span>
+        <div class="segmented-control" role="group" aria-labelledby="resource-filter-label">
+          <button type="button" class="segmented-btn is-active" data-resource-filter="todos" aria-pressed="true">
+            Todos
+          </button>
+          <button type="button" class="segmented-btn" data-resource-filter="embarcacao" aria-pressed="false">
+            Embarcações
+          </button>
+          <button type="button" class="segmented-btn" data-resource-filter="veiculo" aria-pressed="false">
+            Veículos
+          </button>
+        </div>
+      </div>
+
+      <div class="toolbar__group">
+        <label class="field-label" for="status-filter">Status</label>
+        <select id="status-filter" class="select-input">
+          <option value="todos">Todos os status</option>
+          <option value="em_embarque">Em embarque</option>
+          <option value="confirmada">Confirmada</option>
+          <option value="pendente">Pendente</option>
+        </select>
+      </div>
+
+      <div class="toolbar__actions">
+        <button type="button" id="reset-filters-btn" class="secondary-btn" hidden>
+          Limpar filtros
+        </button>
+      </div>
+    </section>
+
+    <section class="schedule-panel" aria-labelledby="schedule-heading">
+      <div class="schedule-panel__header">
+        <h2 id="schedule-heading" class="section-title">Saídas programadas</h2>
+        <span class="schedule-panel__order-note">Ordenado por horário de saída</span>
+      </div>
+
+      <div class="table-wrapper" id="table-wrapper">
+        <table class="schedule-table" aria-describedby="schedule-heading">
+          <thead>
+            <tr>
+              <th scope="col">Horário</th>
+              <th scope="col">Cliente (fictício)</th>
+              <th scope="col">Embarcação / Veículo (fictício)</th>
+              <th scope="col">Passeio &amp; Ponto de encontro</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody id="departures-tbody"></tbody>
+        </table>
+      </div>
+
+      <div id="empty-state" class="empty-state" hidden>
+        <p class="empty-state__title">Nenhuma saída encontrada para os filtros atuais.</p>
+        <p class="empty-state__description">
+          Ajuste a busca ou limpe os filtros para visualizar todas as saídas fictícias do dia.
+        </p>
+        <button type="button" id="empty-reset-btn" class="primary-btn">Mostrar todas as saídas</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="page-footer">
+    <div class="container page-footer__inner">
+      <span>Protótipo isolado — Tarefa <code>turismo-agenda-dia-001</code></span>
+      <span>Todos os nomes, clientes, embarcações e veículos exibidos são estritamente fictícios.</span>
+    </div>
+  </footer>
+
+  <script src="./data/mock-departures.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
