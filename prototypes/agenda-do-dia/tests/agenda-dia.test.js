@@ -111,6 +111,7 @@
       'kpi-embarcacoes': createFakeElement('strong', 'kpi-embarcacoes'),
       'kpi-veiculos': createFakeElement('strong', 'kpi-veiculos'),
       'kpi-passageiros': createFakeElement('strong', 'kpi-passageiros'),
+      'kpi-passageiros-hint': createFakeElement('span', 'kpi-passageiros-hint'),
       'search-input': createFakeElement('input', 'search-input'),
       'status-filter': createFakeElement('select', 'status-filter'),
       'reset-filters-btn': createFakeElement('button', 'reset-filters-btn'),
@@ -225,24 +226,38 @@
 
     assertEqual(doc.elements['departures-tbody'].children.length, 7, 'Deve renderizar 7 linhas inicialmente');
     assertEqual(doc.elements['kpi-total'].textContent, '7', 'KPI total deve iniciar em 7');
+    assertEqual(doc.elements['kpi-passageiros'].textContent, '74', 'KPI passageiros no filtro deve iniciar em 74');
+    assertEqual(
+      doc.elements['kpi-passageiros-hint'].textContent,
+      'de 74 fictícios no dia',
+      'Subtítulo de passageiros deve indicar o total fictício do dia'
+    );
     assertEqual(doc.elements['empty-state'].hidden, true, 'Estado vazio deve estar oculto');
 
     // Filtra apenas veículos
     doc.resourceButtons[2].dispatch('click');
     assertEqual(doc.elements['departures-tbody'].children.length, 3, 'Filtro Veículos deve exibir 3 linhas');
     assertEqual(doc.elements['kpi-veiculos'].textContent, '3', 'KPI veículos deve ser 3');
+    assertEqual(doc.elements['kpi-passageiros'].textContent, '40', 'KPI passageiros no filtro de veículos deve ser 40');
+    assertEqual(
+      doc.elements['kpi-passageiros-hint'].textContent,
+      'de 74 fictícios no dia',
+      'Subtítulo de passageiros deve manter o total do dia durante filtro'
+    );
     assertEqual(doc.elements['reset-filters-btn'].hidden, false, 'Botão limpar filtros deve aparecer');
 
     // Busca sem resultado -> estado vazio
     doc.elements['search-input'].value = 'termo-inexistente-xyz';
     doc.elements['search-input'].dispatch('input');
     assertEqual(doc.elements['departures-tbody'].children.length, 0, 'Busca sem match deve exibir 0 linhas');
+    assertEqual(doc.elements['kpi-passageiros'].textContent, '0', 'KPI passageiros sem resultados deve ser 0');
     assertEqual(doc.elements['empty-state'].hidden, false, 'Estado vazio deve ficar visível');
     assertEqual(doc.elements['table-wrapper'].hidden, true, 'Tabela deve ficar oculta no estado vazio');
 
     // Reset restaura todas as saídas
     app.resetFilters();
     assertEqual(doc.elements['departures-tbody'].children.length, 7, 'Reset deve restaurar 7 linhas');
+    assertEqual(doc.elements['kpi-passageiros'].textContent, '74', 'Reset deve restaurar 74 passageiros no filtro');
     assertEqual(doc.elements['empty-state'].hidden, true, 'Estado vazio deve voltar a ficar oculto');
   });
 

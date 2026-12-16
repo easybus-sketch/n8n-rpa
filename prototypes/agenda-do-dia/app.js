@@ -219,6 +219,7 @@
       kpiEmbarcacoes: doc.getElementById('kpi-embarcacoes'),
       kpiVeiculos: doc.getElementById('kpi-veiculos'),
       kpiPassageiros: doc.getElementById('kpi-passageiros'),
+      kpiPassageirosHint: doc.getElementById('kpi-passageiros-hint'),
       searchInput: doc.getElementById('search-input'),
       statusFilter: doc.getElementById('status-filter'),
       resourceButtons: doc.querySelectorAll('[data-resource-filter]'),
@@ -236,7 +237,9 @@
       elements.dateLabel.textContent = data.referenceDateLabel + ' (data fictícia de demonstração)';
     }
 
-    var totalDayCount = data.departures.length;
+    var totalDaySummary = computeSummary(data.departures);
+    var totalDayCount = totalDaySummary.total;
+    var totalDayPassengers = totalDaySummary.passageiros;
 
     function hasActiveFilters() {
       return Boolean(state.query.trim()) || state.resourceType !== 'todos' || state.status !== 'todos';
@@ -264,6 +267,9 @@
       }
       if (elements.kpiPassageiros) {
         elements.kpiPassageiros.textContent = String(summary.passageiros);
+      }
+      if (elements.kpiPassageirosHint) {
+        elements.kpiPassageirosHint.textContent = 'de ' + totalDayPassengers + ' fictícios no dia';
       }
       if (elements.resetFiltersBtn) {
         elements.resetFiltersBtn.hidden = !hasActiveFilters();

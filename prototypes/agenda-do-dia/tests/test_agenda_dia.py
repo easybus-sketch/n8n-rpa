@@ -79,8 +79,12 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
             "kpi-total",
             "kpi-embarcacoes",
             "kpi-veiculos",
+            "kpi-passageiros",
+            "kpi-passageiros-hint",
         }
         self.assertTrue(required_ids.issubset(parser.ids), f"IDs ausentes: {required_ids - parser.ids}")
+        self.assertIn("Passageiros no filtro", html)
+        self.assertNotIn("contagem fictícia do dia", html)
 
         # Garante que não há chamadas externas (CDN, fontes externas, APIs)
         self.assertNotIn("http://", html)
