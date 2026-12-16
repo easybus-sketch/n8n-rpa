@@ -1,0 +1,604 @@
+/**
+ * Testes unitários e de renderização DOM da tela "Agenda do dia — Central de Operação do Píer".
+ * Compatível com JavaScriptCore (jsc) e Node.js, sem dependências externas.
+ */
+(function () {
+  'use strict';
+
+  var log = typeof console !== 'undefined' && console.log ? console.log.bind(console) : print;
+
+  var MOCK_AGENDA_DATA;
+  var AgendaDia;
+
+  if (typeof require === 'function') {
+    MOCK_AGENDA_DATA = require('../data/mock-departures.js');
+    AgendaDia = require('../app.js');
+  } else if (typeof load === 'function') {
+    load('prototypes/agenda-do-dia/data/mock-departures.js');
+    load('prototypes/agenda-do-dia/app.js');
+    MOCK_AGENDA_DATA = globalThis.MOCK_AGENDA_DATA;
+    AgendaDia = globalThis.AgendaDia;
+  } else {
+    throw new Error('Ambiente JS sem require() nem load().');
+  }
+
+  var passed = 0;
+
+  function assert(condition, message) {
+    if (!condition) {
+      throw new Error('Falha na asserção: ' + message);
+    }
+  }
+
+  function assertEqual(actual, expected, message) {
+    if (actual !== expected) {
+      throw new Error(message + ' (esperado: ' + expected + ', obtido: ' + actual + ')');
+    }
+  }
+
+  function test(name, fn) {
+    fn();
+    passed += 1;
+    log('OK - ' + name);
+  }
+
+  function createFakeDocument() {
+    var docRef = {
+      activeElement: null,
+      listeners: {}
+    };
+
+    function collectButtons(root, predicate, out) {
+      if (!root || !root.children) {
+        return;
+      }
+      for (var i = 0; i < root.children.length; i += 1) {
+        var child = root.children[i];
+        if (predicate(child)) {
+          out.push(child);
+        }
+        collectButtons(child, predicate, out);
+      }
+    }
+
+    function createFakeElement(tagName, id) {
+      var attrs = {};
+      var listeners = {};
+      var classes = [];
+      var isHidden = false;
+
+      function containsNode(rootNode, target) {
+        if (!rootNode || !target) {
+          return false;
+        }
+        if (rootNode === target) {
+          return true;
+        }
+        for (var i = 0; i < rootNode.children.length; i += 1) {
+          if (containsNode(rootNode.children[i], target)) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      var el = {
+        tagName: tagName.toUpperCase(),
+        id: id || '',
+        className: '',
+        textContent: '',
+        value: '',
+        inert: false,
+        parentNode: null,
+        style: {},
+        children: [],
+        get hidden() {
+          return isHidden;
+        },
+        set hidden(val) {
+          isHidden = Boolean(val);
+          if (isHidden && docRef.activeElement && containsNode(this, docRef.activeElement)) {
+            docRef.activeElement = null;
+          }
+        },
+        get firstChild() {
+          return this.children.length > 0 ? this.children[0] : null;
+        },
+        appendChild: function (child) {
+          child.parentNode = this;
+          this.children.push(child);
+          return child;
+        },
+        removeChild: function (child) {
+          var idx = this.children.indexOf(child);
+          if (idx >= 0) {
+            this.children.splice(idx, 1);
+            child.parentNode = null;
+          }
+          if (docRef.activeElement && containsNode(child, docRef.activeElement)) {
+            docRef.activeElement = null;
+          }
+          return child;
+        },
+        contains: function (node) {
+          return containsNode(this, node);
+        },
+        setAttribute: function (k, v) {
+          attrs[k] = String(v);
+        },
+        getAttribute: function (k) {
+          return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null;
+        },
+        hasAttribute: function (k) {
+          return Object.prototype.hasOwnProperty.call(attrs, k);
+        },
+        removeAttribute: function (k) {
+          delete attrs[k];
+        },
+        focus: function () {
+          docRef.activeElement = this;
+        },
+        addEventListener: function (type, handler) {
+          listeners[type] = listeners[type] || [];
+          listeners[type].push(handler);
+        },
+        dispatch: function (type, eventObj) {
+          var list = listeners[type] || [];
+          for (var i = 0; i < list.length; i += 1) {
+            list[i](eventObj || { target: this, currentTarget: this });
+          }
+        },
+        querySelectorAll: function (selector) {
+          var found = [];
+          if (selector === 'button[data-departure-id]') {
+            collectButtons(
+              this,
+              function (n) {
+                return n.tagName === 'BUTTON' && Boolean(n.getAttribute('data-departure-id'));
+              },
+              found
+            );
+          } else if (selector.indexOf('button:not([disabled])') !== -1) {
+            collectButtons(
+              this,
+              function (n) {
+                return n.tagName === 'BUTTON' && !n.hidden;
+              },
+              found
+            );
+          }
+          return found;
+        },
+        querySelector: function (selector) {
+          var match = /^button\[data-departure-id="([^"]+)"\]$/.exec(selector);
+          if (match) {
+            var targetId = match[1];
+            var found = [];
+            collectButtons(
+              this,
+              function (n) {
+                return n.tagName === 'BUTTON' && n.getAttribute('data-departure-id') === targetId;
+              },
+              found
+            );
+            return found[0] || null;
+          }
+          return null;
+        },
+        classList: {
+          toggle: function (cls, force) {
+            var idx = classes.indexOf(cls);
+            if (force === true && idx === -1) {
+              classes.push(cls);
+            } else if (force === false && idx !== -1) {
+              classes.splice(idx, 1);
+            }
+          },
+          contains: function (cls) {
+            return classes.indexOf(cls) !== -1;
+          }
+        }
+      };
+
+      return el;
+    }
+
+    var byId = {
+      'environment-badge': createFakeElement('span', 'environment-badge'),
+      'readonly-badge': createFakeElement('span', 'readonly-badge'),
+      'agenda-date-label': createFakeElement('p', 'agenda-date-label'),
+      'pier-clock-label': createFakeElement('span', 'pier-clock-label'),
+      'pier-condition-label': createFakeElement('span', 'pier-condition-label'),
+      'timeline-clock-note': createFakeElement('span', 'timeline-clock-note'),
+      'visible-count-pill': createFakeElement('span', 'visible-count-pill'),
+      'summary-departures': createFakeElement('strong', 'summary-departures'),
+      'summary-shifts': createFakeElement('span', 'summary-shifts'),
+      'summary-fleet': createFakeElement('strong', 'summary-fleet'),
+      'summary-occupancy': createFakeElement('strong', 'summary-occupancy'),
+      'summary-seats': createFakeElement('span', 'summary-seats'),
+      'summary-pending-box': createFakeElement('div', 'summary-pending-box'),
+      'summary-pending': createFakeElement('strong', 'summary-pending'),
+      'summary-pending-sub': createFakeElement('span', 'summary-pending-sub'),
+      'next-departure-card': createFakeElement('article', 'next-departure-card'),
+      'next-departure-kicker': createFakeElement('span', 'next-departure-kicker'),
+      'next-departure-eta': createFakeElement('span', 'next-departure-eta'),
+      'next-departure-time': createFakeElement('strong', 'next-departure-time'),
+      'next-departure-heading': createFakeElement('h2', 'next-departure-heading'),
+      'next-departure-meta': createFakeElement('p', 'next-departure-meta'),
+      'next-departure-focus-btn': createFakeElement('button', 'next-departure-focus-btn'),
+      'exceptions-list': createFakeElement('ul', 'exceptions-list'),
+      'quick-pending-filter-btn': createFakeElement('button', 'quick-pending-filter-btn'),
+      'search-input': createFakeElement('input', 'search-input'),
+      'reset-filters-btn': createFakeElement('button', 'reset-filters-btn'),
+      'empty-reset-btn': createFakeElement('button', 'empty-reset-btn'),
+      'timeline-container': createFakeElement('div', 'timeline-container'),
+      'empty-state': createFakeElement('div', 'empty-state'),
+      'detail-panel': createFakeElement('aside', 'detail-panel'),
+      'detail-backdrop': createFakeElement('div', 'detail-backdrop'),
+      'detail-close-btn': createFakeElement('button', 'detail-close-btn'),
+      'inspector-body': createFakeElement('div', 'inspector-body'),
+      'nav-scope-notice': createFakeElement('p', 'nav-scope-notice'),
+      'mobile-nav-toggle': createFakeElement('button', 'mobile-nav-toggle'),
+      'mobile-nav-drawer': createFakeElement('nav', 'mobile-nav-drawer')
+    };
+
+    function makeChipButtons(attr, values) {
+      var arr = [];
+      for (var i = 0; i < values.length; i += 1) {
+        var b = createFakeElement('button');
+        b.setAttribute(attr, values[i]);
+        arr.push(b);
+      }
+      return arr;
+    }
+
+    var shiftButtons = makeChipButtons('data-shift-filter', ['todos', 'manha', 'tarde', 'noite']);
+    var resourceButtons = makeChipButtons('data-resource-filter', ['todos', 'embarcacao', 'veiculo']);
+    var statusButtons = makeChipButtons('data-status-filter', ['todos', 'em_embarque', 'confirmada', 'pendente', 'em_rota']);
+    var disabledNavButtons = makeChipButtons('data-nav-item', ['reservas', 'clientes', 'frota', 'financeiro', 'configuracoes']);
+    for (var d = 0; d < disabledNavButtons.length; d += 1) {
+      disabledNavButtons[d].setAttribute('aria-disabled', 'true');
+    }
+
+    var bodyEl = createFakeElement('body', 'body');
+    var appShell = createFakeElement('div', 'app-shell');
+    var sidebarEl = createFakeElement('aside', 'app-sidebar');
+    var workspaceEl = createFakeElement('div', 'app-workspace');
+    var mainEl = createFakeElement('main', 'main-content');
+    var filtersSection = createFakeElement('section', 'filters-bar');
+    var opsSplit = createFakeElement('div', 'ops-split');
+    var timelineBoard = createFakeElement('section', 'timeline-board');
+
+    byId['empty-state'].appendChild(byId['empty-reset-btn']);
+    timelineBoard.appendChild(byId['timeline-container']);
+    timelineBoard.appendChild(byId['empty-state']);
+    byId['detail-panel'].appendChild(byId['detail-close-btn']);
+    byId['detail-panel'].appendChild(byId['inspector-body']);
+    opsSplit.appendChild(timelineBoard);
+    opsSplit.appendChild(byId['detail-backdrop']);
+    opsSplit.appendChild(byId['detail-panel']);
+    mainEl.appendChild(filtersSection);
+    mainEl.appendChild(opsSplit);
+    workspaceEl.appendChild(mainEl);
+    appShell.appendChild(sidebarEl);
+    appShell.appendChild(workspaceEl);
+    bodyEl.appendChild(appShell);
+
+    byId['filters-bar'] = filtersSection;
+    byId['timeline-board'] = timelineBoard;
+    byId['app-sidebar'] = sidebarEl;
+
+    docRef.body = bodyEl;
+    docRef.elements = byId;
+    docRef.shiftButtons = shiftButtons;
+    docRef.resourceButtons = resourceButtons;
+    docRef.statusButtons = statusButtons;
+    docRef.disabledNavButtons = disabledNavButtons;
+    docRef.getElementById = function (id) {
+      return byId[id] || null;
+    };
+    docRef.querySelectorAll = function (selector) {
+      if (selector === '[data-shift-filter]') return shiftButtons;
+      if (selector === '[data-resource-filter]') return resourceButtons;
+      if (selector === '[data-status-filter]') return statusButtons;
+      if (selector === '[data-nav-item][aria-disabled="true"]') return disabledNavButtons;
+      if (selector === 'button[data-departure-id]') {
+        return byId['timeline-container'].querySelectorAll('button[data-departure-id]');
+      }
+      return [];
+    };
+    docRef.querySelector = function (selector) {
+      return byId['timeline-container'].querySelector(selector);
+    };
+    docRef.createElement = function (tagName) {
+      return createFakeElement(tagName);
+    };
+    docRef.addEventListener = function (type, handler) {
+      docRef.listeners[type] = docRef.listeners[type] || [];
+      docRef.listeners[type].push(handler);
+    };
+    docRef.dispatch = function (type, eventObj) {
+      var list = docRef.listeners[type] || [];
+      for (var i = 0; i < list.length; i += 1) {
+        list[i](eventObj || {});
+      }
+    };
+
+    return docRef;
+  }
+
+  test('dados fictícios cobrem Manhã, Tarde e Noite com campos operacionais completos', function () {
+    var validation = AgendaDia.validateAgendaData(MOCK_AGENDA_DATA);
+    assert(validation.valid === true, 'Validação dos dados mock deve passar');
+    assert(MOCK_AGENDA_DATA.isMockData === true, 'Flag isMockData deve ser true');
+    assert(MOCK_AGENDA_DATA.isReadOnly === true, 'Flag isReadOnly deve ser true');
+    assertEqual(MOCK_AGENDA_DATA.departures.length, 9, 'Deve listar 9 saídas fictícias no dia');
+
+    var groups = AgendaDia.groupByPeriod(MOCK_AGENDA_DATA.departures);
+    assertEqual(groups[0].key, 'manha', 'Primeiro grupo deve ser Manhã');
+    assertEqual(groups[0].items.length, 4, 'Manhã deve ter 4 saídas');
+    assertEqual(groups[1].key, 'tarde', 'Segundo grupo deve ser Tarde');
+    assertEqual(groups[1].items.length, 3, 'Tarde deve ter 3 saídas');
+    assertEqual(groups[2].key, 'noite', 'Terceiro grupo deve ser Noite');
+    assertEqual(groups[2].items.length, 2, 'Noite deve ter 2 saídas');
+
+    for (var i = 0; i < MOCK_AGENDA_DATA.departures.length; i += 1) {
+      var dep = MOCK_AGENDA_DATA.departures[i];
+      assert(/^\d{2}:\d{2}$/.test(dep.horario), 'Horário inválido em ' + dep.id);
+      assert(dep.responsavel && dep.responsavel.length > 0, 'Responsável obrigatório em ' + dep.id);
+      assert(dep.capacidade >= dep.passageiros, 'Capacidade deve ser >= passageiros em ' + dep.id);
+    }
+  });
+
+  test('selectNextDeparture nunca retorna saída já passada em relação ao horário simulado', function () {
+    var nextAt0910 = AgendaDia.selectNextDeparture(MOCK_AGENDA_DATA.departures, '09:10');
+    assert(nextAt0910 !== null, 'Deve encontrar próxima saída após 09:10');
+    assertEqual(nextAt0910.id, 'SAI-002', 'Próxima saída às 09:10 deve ser SAI-002 (09:20)');
+
+    // Mesmo quando a saída passada tem status confirmada, jamais deve ser escolhida como próxima saída
+    var synthetic = [
+      { id: 'PAST-1', horario: '08:00', status: 'confirmada' },
+      { id: 'FUTURE-1', horario: '10:00', status: 'pendente' }
+    ];
+    var nextSkipPast = AgendaDia.selectNextDeparture(synthetic, '09:10');
+    assertEqual(nextSkipPast.id, 'FUTURE-1', 'Deve ignorar saída das 08:00 já passada');
+
+    // Quando todas as saídas filtradas já passaram do horário simulado, retorna null
+    var onlyPast = [{ id: 'PAST-ONLY', horario: '08:00', status: 'confirmada' }];
+    var nextNone = AgendaDia.selectNextDeparture(onlyPast, '09:10');
+    assertEqual(nextNone, null, 'Não pode retornar saída passada quando não há futuras');
+
+    // Após o último horário do dia, retorna null
+    var afterAll = AgendaDia.selectNextDeparture(MOCK_AGENDA_DATA.departures, '22:00');
+    assertEqual(afterAll, null, 'Às 22:00 não há mais próxima saída');
+
+    // Ordem cronológica prevalece sobre status em_embarque em horário posterior
+    var chronoCase = [
+      { id: 'EARLY-CONF', horario: '09:30', status: 'confirmada' },
+      { id: 'LATE-BOARD', horario: '11:00', status: 'em_embarque' }
+    ];
+    var nextChrono = AgendaDia.selectNextDeparture(chronoCase, '09:10');
+    assertEqual(nextChrono.id, 'EARLY-CONF', 'Confirmada às 09:30 deve vencer em_embarque às 11:00');
+
+    // Desempate no mesmo horário prioriza status em_embarque
+    var tieCase = [
+      { id: 'TIE-A', horario: '09:30', status: 'confirmada' },
+      { id: 'TIE-B', horario: '09:30', status: 'em_embarque' }
+    ];
+    var nextTie = AgendaDia.selectNextDeparture(tieCase, '09:10');
+    assertEqual(nextTie.id, 'TIE-B', 'No mesmo horário (09:30), em_embarque deve vencer no desempate');
+  });
+
+  test('filterDepartures filtra por turno (incluindo Noite), recurso, status e busca sem acento', function () {
+    var night = AgendaDia.filterDepartures(MOCK_AGENDA_DATA.departures, { shift: 'noite' });
+    assertEqual(night.length, 2, 'Turno da noite deve conter 2 saídas');
+
+    var byOwner = AgendaDia.filterDepartures(MOCK_AGENDA_DATA.departures, { query: 'renata lemos' });
+    assertEqual(byOwner.length, 2, 'Busca por responsável Renata Lemos deve encontrar 2 saídas');
+
+    var byAccentFree = AgendaDia.filterDepartures(MOCK_AGENDA_DATA.departures, { query: 'catamara' });
+    assertEqual(byAccentFree.length, 1, 'Busca sem acento por Catamarã deve encontrar 1 saída');
+    assertEqual(byAccentFree[0].id, 'SAI-002', 'Deve encontrar SAI-002');
+
+    var pending = AgendaDia.filterDepartures(MOCK_AGENDA_DATA.departures, { status: 'pendente' });
+    assertEqual(pending.length, 3, 'Deve retornar 3 saídas pendentes');
+  });
+
+  test('computeSummary e computeOccupancy calculam resumo compacto operacional e vagas', function () {
+    var summary = AgendaDia.computeSummary(MOCK_AGENDA_DATA.departures);
+    assertEqual(summary.total, 9, 'Total de saídas deve ser 9');
+    assertEqual(summary.embarcacoes, 5, 'Embarcações devem ser 5');
+    assertEqual(summary.veiculos, 4, 'Veículos devem ser 4');
+    assertEqual(summary.passageiros, 101, 'Total de passageiros deve ser 101');
+    assertEqual(summary.capacidade, 128, 'Capacidade total deve ser 128');
+    assertEqual(summary.vagas, 27, 'Vagas livres devem ser 27');
+    assertEqual(summary.pendentes, 3, 'Pendências devem ser 3');
+
+    var fullItem = MOCK_AGENDA_DATA.departures[6]; // SAI-007: 8/8
+    var occFull = AgendaDia.computeOccupancy(fullItem);
+    assertEqual(occFull.lotado, true, 'SAI-007 (8/8) deve marcar lotado=true');
+    assertEqual(occFull.vagas, 0, 'SAI-007 deve ter 0 vagas');
+  });
+
+  test('linha do tempo respeita ordem de leitura 1..8, marcador de horário simulado e preserva foco de teclado', function () {
+    var doc = createFakeDocument();
+    var app = AgendaDia.initAgendaApp(doc, MOCK_AGENDA_DATA);
+
+    // Verifica resumo compacto
+    assertEqual(doc.elements['summary-departures'].textContent, '9 / 9', 'Resumo de saídas incorreto');
+    assertEqual(doc.elements['summary-shifts'].textContent, '4 manhã · 3 tarde · 2 noite', 'Resumo de turnos incorreto');
+    assertEqual(doc.elements['summary-occupancy'].textContent, '101/128 pax', 'Resumo de ocupação incorreto');
+    assertEqual(doc.elements['summary-pending'].textContent, '3', 'Resumo de pendências incorreto');
+
+    // Verifica 3 grupos (Manhã, Tarde, Noite)
+    var groups = doc.elements['timeline-container'].children;
+    assertEqual(groups.length, 3, 'Linha do tempo deve ter 3 grupos: Manhã, Tarde e Noite');
+    assertEqual(groups[0].getAttribute('data-period-group'), 'manha', 'Grupo 1 deve ser Manhã');
+    assertEqual(groups[1].getAttribute('data-period-group'), 'tarde', 'Grupo 2 deve ser Tarde');
+    assertEqual(groups[2].getAttribute('data-period-group'), 'noite', 'Grupo 3 deve ser Noite');
+
+    // Verifica marcador do horário simulado (09:10) posicionado entre 08:00 (idx 0) e 09:20 (idx 2) na Manhã
+    var morningList = groups[0].children[1]; // <ol class="timeline-list">
+    assertEqual(morningList.children.length, 5, 'Manhã deve conter 4 saídas + 1 marcador de hora atual');
+    assertEqual(
+      morningList.children[1].getAttribute('data-now-marker'),
+      'true',
+      'Marcador 09:10 deve ficar entre 08:00 e 09:20'
+    );
+
+    // Verifica ordem estrita de leitura 1..8 no card pendente (SAI-003)
+    var pendingBtn = doc.querySelector('button[data-departure-id="SAI-003"]');
+    assert(pendingBtn !== null, 'Botão de SAI-003 deve existir');
+    var expectedClasses = [
+      'dep-time',
+      'dep-status',
+      'dep-heading',
+      'dep-resource',
+      'dep-owner',
+      'dep-occupancy',
+      'dep-location',
+      'dep-alert dep-alert--pending'
+    ];
+    assertEqual(pendingBtn.children.length, expectedClasses.length, 'Card pendente deve ter os 8 blocos na ordem');
+    for (var c = 0; c < expectedClasses.length; c += 1) {
+      assertEqual(pendingBtn.children[c].className, expectedClasses[c], 'Ordem de leitura incorreta no índice ' + c);
+    }
+
+    // Verifica preservação de foco de teclado ao selecionar uma saída (achado do Claude)
+    var targetBtn = doc.querySelector('button[data-departure-id="SAI-005"]');
+    assert(targetBtn !== null, 'Botão de SAI-005 deve existir');
+    targetBtn.focus();
+    assertEqual(doc.activeElement, targetBtn, 'Foco inicial deve estar em SAI-005');
+
+    targetBtn.dispatch('click');
+    assertEqual(app.getState().selectedId, 'SAI-005', 'Estado deve atualizar para SAI-005');
+    assertEqual(
+      doc.activeElement,
+      targetBtn,
+      'Foco de teclado NÃO pode se perder ao selecionar uma saída (deve permanecer na mesma instância do botão)'
+    );
+    assertEqual(targetBtn.getAttribute('aria-pressed'), 'true', 'Botão selecionado deve ter aria-pressed="true"');
+
+    // Mesmo após um render() completo, foco de teclado deve ser restaurado para o botão da mesma saída
+    app.render();
+    assert(doc.activeElement !== null, 'Foco deve ser restaurado após render completo');
+    assertEqual(
+      doc.activeElement.getAttribute('data-departure-id'),
+      'SAI-005',
+      'Foco restaurado deve apontar para SAI-005'
+    );
+
+    // Filtrar apenas "em_rota" (somente 08:00, já passada em relação a 09:10):
+    // Próxima saída NÃO pode mostrar 08:00!
+    doc.statusButtons[4].dispatch('click');
+    assertEqual(doc.elements['next-departure-time'].textContent, '--:--', 'Próxima saída não pode exibir 08:00 passada');
+    assert(
+      doc.elements['next-departure-heading'].textContent.indexOf('Nenhuma próxima saída') !== -1,
+      'Deve informar ausência de próxima saída futura'
+    );
+
+    // Reset restaura visão completa e próxima saída SAI-002 (09:20)
+    app.resetFilters();
+    assertEqual(doc.elements['next-departure-time'].textContent, '09:20', 'Reset deve restaurar próxima saída 09:20');
+    assertEqual(app.getState().selectedId, 'SAI-002', 'Reset deve restaurar seleção inicial SAI-002');
+  });
+
+  test('limpar filtros pelos dois botões preserva foco em alvo estável (#search-input)', function () {
+    var doc = createFakeDocument();
+    AgendaDia.initAgendaApp(doc, MOCK_AGENDA_DATA);
+
+    // Caso 1: botão "Limpar filtros" (reset-filters-btn) na barra de filtros
+    doc.shiftButtons[2].dispatch('click'); // turno "tarde"
+    assertEqual(doc.elements['reset-filters-btn'].hidden, false, 'Botão Limpar filtros deve aparecer com filtro ativo');
+    doc.elements['reset-filters-btn'].focus();
+    assertEqual(doc.activeElement, doc.elements['reset-filters-btn'], 'Foco deve iniciar em reset-filters-btn');
+    doc.elements['reset-filters-btn'].dispatch('click');
+    assertEqual(doc.elements['reset-filters-btn'].hidden, true, 'Botão Limpar filtros deve ficar oculto após reset');
+    assertEqual(
+      doc.activeElement,
+      doc.elements['search-input'],
+      'Após clicar em Limpar filtros, foco deve ir para #search-input (sem cair no body)'
+    );
+
+    // Caso 2: botão "Mostrar todas as saídas" (empty-reset-btn) no estado vazio
+    doc.elements['search-input'].value = 'termo-inexistente-xyz';
+    doc.elements['search-input'].dispatch('input', { target: doc.elements['search-input'] });
+    assertEqual(doc.elements['empty-state'].hidden, false, 'Estado vazio deve estar visível');
+    doc.elements['empty-reset-btn'].focus();
+    assertEqual(doc.activeElement, doc.elements['empty-reset-btn'], 'Foco deve iniciar em empty-reset-btn');
+    doc.elements['empty-reset-btn'].dispatch('click');
+    assertEqual(doc.elements['empty-state'].hidden, true, 'Estado vazio deve ocultar após reset');
+    assertEqual(
+      doc.activeElement,
+      doc.elements['search-input'],
+      'Após clicar em Mostrar todas as saídas, foco deve ir para #search-input (sem cair no body)'
+    );
+  });
+
+  test('gaveta de detalhes no mobile usa dialog modal, aplica inert ao fundo, contém Tab e devolve foco ao gatilho', function () {
+    var prevWidth = globalThis.innerWidth;
+    globalThis.innerWidth = 390;
+    try {
+      var doc = createFakeDocument();
+      AgendaDia.initAgendaApp(doc, MOCK_AGENDA_DATA);
+
+      var cardBtn = doc.querySelector('button[data-departure-id="SAI-005"]');
+      assert(cardBtn !== null, 'Botão da saída SAI-005 deve existir');
+
+      // Simula Safari: clique em botão não move activeElement antes do handler
+      doc.activeElement = null;
+      cardBtn.dispatch('click');
+
+      var panel = doc.elements['detail-panel'];
+      assertEqual(panel.classList.contains('is-mobile-open'), true, 'Gaveta mobile deve abrir ao clicar no card');
+      assertEqual(panel.getAttribute('role'), 'dialog', 'Gaveta aberta deve ter role="dialog"');
+      assertEqual(panel.getAttribute('aria-modal'), 'true', 'Gaveta aberta deve ter aria-modal="true"');
+      assertEqual(doc.elements['timeline-board'].inert, true, 'Fundo (timeline-board) deve ficar inert');
+      assertEqual(doc.elements['filters-bar'].inert, true, 'Fundo (filters-bar) deve ficar inert');
+      assertEqual(doc.elements['app-sidebar'].inert, true, 'Fundo (app-sidebar) deve ficar inert');
+      assertEqual(
+        doc.activeElement,
+        doc.elements['detail-close-btn'],
+        'Foco deve ir para o botão Fechar ao abrir a gaveta'
+      );
+
+      // Pressionar Tab dentro da gaveta não pode escapar para o fundo
+      var tabPrevented = false;
+      doc.dispatch('keydown', {
+        key: 'Tab',
+        shiftKey: false,
+        preventDefault: function () {
+          tabPrevented = true;
+        }
+      });
+      assertEqual(tabPrevented, true, 'Tab na gaveta deve prevenir saída de foco');
+      assertEqual(
+        doc.activeElement,
+        doc.elements['detail-close-btn'],
+        'Foco deve permanecer contido na gaveta ao pressionar Tab'
+      );
+
+      // Fechar via Escape remove atributos de diálogo, remove inert e devolve foco ao card gatilho
+      doc.dispatch('keydown', { key: 'Escape' });
+      assertEqual(panel.classList.contains('is-mobile-open'), false, 'Escape deve fechar a gaveta');
+      assertEqual(panel.getAttribute('role'), null, 'role="dialog" deve ser removido ao fechar');
+      assertEqual(panel.getAttribute('aria-modal'), null, 'aria-modal deve ser removido ao fechar');
+      assertEqual(doc.elements['timeline-board'].inert, false, 'inert deve ser removido do timeline-board ao fechar');
+      assertEqual(doc.elements['filters-bar'].inert, false, 'inert deve ser removido do filters-bar ao fechar');
+      assertEqual(doc.elements['app-sidebar'].inert, false, 'inert deve ser removido do app-sidebar ao fechar');
+      assertEqual(
+        doc.activeElement,
+        cardBtn,
+        'Foco deve voltar ao card gatilho mesmo quando activeElement era null no clique (Safari)'
+      );
+    } finally {
+      if (prevWidth === undefined) {
+        delete globalThis.innerWidth;
+      } else {
+        globalThis.innerWidth = prevWidth;
+      }
+    }
+  });
+
+  log('Resumo JS: ' + passed + ' testes passaram.');
+})();
