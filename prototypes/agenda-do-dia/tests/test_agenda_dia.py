@@ -151,6 +151,15 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
         self.assertNotIn("linear-gradient", css, "Evitar gradientes chamativos na operação")
         self.assertNotIn("cell-mobile-label", css, "Mobile não deve repetir rótulos de tabela")
 
+        # Alvo de toque >= 44px no botão principal do estado vazio no mobile
+        mobile_media_idx = css.find("@media (max-width: 768px)")
+        self.assertNotEqual(mobile_media_idx, -1, "Media query mobile (max-width: 768px) ausente")
+        mobile_css = css[mobile_media_idx:]
+        self.assertIsNotNone(
+            re.search(r"\.primary-btn\s*\{[^}]*min-height:\s*44px", mobile_css, re.DOTALL),
+            ".primary-btn deve ter min-height: 44px dentro de @media (max-width: 768px)",
+        )
+
     def test_mock_data_is_isolated_clean_and_fictitious(self):
         mock_src = (PROTOTYPE_DIR / "data" / "mock-departures.js").read_text(encoding="utf-8")
         self.assertIn("isMockData: true", mock_src)

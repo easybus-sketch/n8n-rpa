@@ -1840,6 +1840,11 @@ select {
     width: 100%;
   }
 
+  .primary-btn {
+    min-height: 44px;
+    padding: 10px 16px;
+  }
+
   /* Timeline mobile: cards cronológicos curtos sem repetir rótulos de tabela */
   .timeline-list {
     padding-left: 10px;

@@ -65,6 +65,22 @@
       var attrs = {};
       var listeners = {};
       var classes = [];
+      var isHidden = false;
+
+      function containsNode(rootNode, target) {
+        if (!rootNode || !target) {
+          return false;
+        }
+        if (rootNode === target) {
+          return true;
+        }
+        for (var i = 0; i < rootNode.children.length; i += 1) {
+          if (containsNode(rootNode.children[i], target)) {
+            return true;
+          }
+        }
+        return false;
+      }
 
       var el = {
         tagName: tagName.toUpperCase(),
@@ -72,13 +88,24 @@
         className: '',
         textContent: '',
         value: '',
-        hidden: false,
+        inert: false,
+        parentNode: null,
         style: {},
         children: [],
+        get hidden() {
+          return isHidden;
+        },
+        set hidden(val) {
+          isHidden = Boolean(val);
+          if (isHidden && docRef.activeElement && containsNode(this, docRef.activeElement)) {
+            docRef.activeElement = null;
+          }
+        },
         get firstChild() {
           return this.children.length > 0 ? this.children[0] : null;
         },
         appendChild: function (child) {
+          child.parentNode = this;
           this.children.push(child);
           return child;
         },
@@ -86,17 +113,27 @@
           var idx = this.children.indexOf(child);
           if (idx >= 0) {
             this.children.splice(idx, 1);
+            child.parentNode = null;
           }
-          if (docRef.activeElement === child) {
+          if (docRef.activeElement && containsNode(child, docRef.activeElement)) {
             docRef.activeElement = null;
           }
           return child;
+        },
+        contains: function (node) {
+          return containsNode(this, node);
         },
         setAttribute: function (k, v) {
           attrs[k] = String(v);
         },
         getAttribute: function (k) {
-          return attrs[k];
+          return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null;
+        },
+        hasAttribute: function (k) {
+          return Object.prototype.hasOwnProperty.call(attrs, k);
+        },
+        removeAttribute: function (k) {
+          delete attrs[k];
         },
         focus: function () {
           docRef.activeElement = this;
@@ -118,6 +155,14 @@
               this,
               function (n) {
                 return n.tagName === 'BUTTON' && Boolean(n.getAttribute('data-departure-id'));
+              },
+              found
+            );
+          } else if (selector.indexOf('button:not([disabled])') !== -1) {
+            collectButtons(
+              this,
+              function (n) {
+                return n.tagName === 'BUTTON' && !n.hidden;
               },
               found
             );
@@ -215,6 +260,35 @@
       disabledNavButtons[d].setAttribute('aria-disabled', 'true');
     }
 
+    var bodyEl = createFakeElement('body', 'body');
+    var appShell = createFakeElement('div', 'app-shell');
+    var sidebarEl = createFakeElement('aside', 'app-sidebar');
+    var workspaceEl = createFakeElement('div', 'app-workspace');
+    var mainEl = createFakeElement('main', 'main-content');
+    var filtersSection = createFakeElement('section', 'filters-bar');
+    var opsSplit = createFakeElement('div', 'ops-split');
+    var timelineBoard = createFakeElement('section', 'timeline-board');
+
+    byId['empty-state'].appendChild(byId['empty-reset-btn']);
+    timelineBoard.appendChild(byId['timeline-container']);
+    timelineBoard.appendChild(byId['empty-state']);
+    byId['detail-panel'].appendChild(byId['detail-close-btn']);
+    byId['detail-panel'].appendChild(byId['inspector-body']);
+    opsSplit.appendChild(timelineBoard);
+    opsSplit.appendChild(byId['detail-backdrop']);
+    opsSplit.appendChild(byId['detail-panel']);
+    mainEl.appendChild(filtersSection);
+    mainEl.appendChild(opsSplit);
+    workspaceEl.appendChild(mainEl);
+    appShell.appendChild(sidebarEl);
+    appShell.appendChild(workspaceEl);
+    bodyEl.appendChild(appShell);
+
+    byId['filters-bar'] = filtersSection;
+    byId['timeline-board'] = timelineBoard;
+    byId['app-sidebar'] = sidebarEl;
+
+    docRef.body = bodyEl;
     docRef.elements = byId;
     docRef.shiftButtons = shiftButtons;
     docRef.resourceButtons = resourceButtons;
@@ -242,6 +316,12 @@
     docRef.addEventListener = function (type, handler) {
       docRef.listeners[type] = docRef.listeners[type] || [];
       docRef.listeners[type].push(handler);
+    };
+    docRef.dispatch = function (type, eventObj) {
+      var list = docRef.listeners[type] || [];
+      for (var i = 0; i < list.length; i += 1) {
+        list[i](eventObj || {});
+      }
     };
 
     return docRef;
@@ -291,6 +371,22 @@
     // Após o último horário do dia, retorna null
     var afterAll = AgendaDia.selectNextDeparture(MOCK_AGENDA_DATA.departures, '22:00');
     assertEqual(afterAll, null, 'Às 22:00 não há mais próxima saída');
+
+    // Ordem cronológica prevalece sobre status em_embarque em horário posterior
+    var chronoCase = [
+      { id: 'EARLY-CONF', horario: '09:30', status: 'confirmada' },
+      { id: 'LATE-BOARD', horario: '11:00', status: 'em_embarque' }
+    ];
+    var nextChrono = AgendaDia.selectNextDeparture(chronoCase, '09:10');
+    assertEqual(nextChrono.id, 'EARLY-CONF', 'Confirmada às 09:30 deve vencer em_embarque às 11:00');
+
+    // Desempate no mesmo horário prioriza status em_embarque
+    var tieCase = [
+      { id: 'TIE-A', horario: '09:30', status: 'confirmada' },
+      { id: 'TIE-B', horario: '09:30', status: 'em_embarque' }
+    ];
+    var nextTie = AgendaDia.selectNextDeparture(tieCase, '09:10');
+    assertEqual(nextTie.id, 'TIE-B', 'No mesmo horário (09:30), em_embarque deve vencer no desempate');
   });
 
   test('filterDepartures filtra por turno (incluindo Noite), recurso, status e busca sem acento', function () {
@@ -405,6 +501,103 @@
     app.resetFilters();
     assertEqual(doc.elements['next-departure-time'].textContent, '09:20', 'Reset deve restaurar próxima saída 09:20');
     assertEqual(app.getState().selectedId, 'SAI-002', 'Reset deve restaurar seleção inicial SAI-002');
+  });
+
+  test('limpar filtros pelos dois botões preserva foco em alvo estável (#search-input)', function () {
+    var doc = createFakeDocument();
+    AgendaDia.initAgendaApp(doc, MOCK_AGENDA_DATA);
+
+    // Caso 1: botão "Limpar filtros" (reset-filters-btn) na barra de filtros
+    doc.shiftButtons[2].dispatch('click'); // turno "tarde"
+    assertEqual(doc.elements['reset-filters-btn'].hidden, false, 'Botão Limpar filtros deve aparecer com filtro ativo');
+    doc.elements['reset-filters-btn'].focus();
+    assertEqual(doc.activeElement, doc.elements['reset-filters-btn'], 'Foco deve iniciar em reset-filters-btn');
+    doc.elements['reset-filters-btn'].dispatch('click');
+    assertEqual(doc.elements['reset-filters-btn'].hidden, true, 'Botão Limpar filtros deve ficar oculto após reset');
+    assertEqual(
+      doc.activeElement,
+      doc.elements['search-input'],
+      'Após clicar em Limpar filtros, foco deve ir para #search-input (sem cair no body)'
+    );
+
+    // Caso 2: botão "Mostrar todas as saídas" (empty-reset-btn) no estado vazio
+    doc.elements['search-input'].value = 'termo-inexistente-xyz';
+    doc.elements['search-input'].dispatch('input', { target: doc.elements['search-input'] });
+    assertEqual(doc.elements['empty-state'].hidden, false, 'Estado vazio deve estar visível');
+    doc.elements['empty-reset-btn'].focus();
+    assertEqual(doc.activeElement, doc.elements['empty-reset-btn'], 'Foco deve iniciar em empty-reset-btn');
+    doc.elements['empty-reset-btn'].dispatch('click');
+    assertEqual(doc.elements['empty-state'].hidden, true, 'Estado vazio deve ocultar após reset');
+    assertEqual(
+      doc.activeElement,
+      doc.elements['search-input'],
+      'Após clicar em Mostrar todas as saídas, foco deve ir para #search-input (sem cair no body)'
+    );
+  });
+
+  test('gaveta de detalhes no mobile usa dialog modal, aplica inert ao fundo, contém Tab e devolve foco ao gatilho', function () {
+    var prevWidth = globalThis.innerWidth;
+    globalThis.innerWidth = 390;
+    try {
+      var doc = createFakeDocument();
+      AgendaDia.initAgendaApp(doc, MOCK_AGENDA_DATA);
+
+      var cardBtn = doc.querySelector('button[data-departure-id="SAI-005"]');
+      assert(cardBtn !== null, 'Botão da saída SAI-005 deve existir');
+
+      // Simula Safari: clique em botão não move activeElement antes do handler
+      doc.activeElement = null;
+      cardBtn.dispatch('click');
+
+      var panel = doc.elements['detail-panel'];
+      assertEqual(panel.classList.contains('is-mobile-open'), true, 'Gaveta mobile deve abrir ao clicar no card');
+      assertEqual(panel.getAttribute('role'), 'dialog', 'Gaveta aberta deve ter role="dialog"');
+      assertEqual(panel.getAttribute('aria-modal'), 'true', 'Gaveta aberta deve ter aria-modal="true"');
+      assertEqual(doc.elements['timeline-board'].inert, true, 'Fundo (timeline-board) deve ficar inert');
+      assertEqual(doc.elements['filters-bar'].inert, true, 'Fundo (filters-bar) deve ficar inert');
+      assertEqual(doc.elements['app-sidebar'].inert, true, 'Fundo (app-sidebar) deve ficar inert');
+      assertEqual(
+        doc.activeElement,
+        doc.elements['detail-close-btn'],
+        'Foco deve ir para o botão Fechar ao abrir a gaveta'
+      );
+
+      // Pressionar Tab dentro da gaveta não pode escapar para o fundo
+      var tabPrevented = false;
+      doc.dispatch('keydown', {
+        key: 'Tab',
+        shiftKey: false,
+        preventDefault: function () {
+          tabPrevented = true;
+        }
+      });
+      assertEqual(tabPrevented, true, 'Tab na gaveta deve prevenir saída de foco');
+      assertEqual(
+        doc.activeElement,
+        doc.elements['detail-close-btn'],
+        'Foco deve permanecer contido na gaveta ao pressionar Tab'
+      );
+
+      // Fechar via Escape remove atributos de diálogo, remove inert e devolve foco ao card gatilho
+      doc.dispatch('keydown', { key: 'Escape' });
+      assertEqual(panel.classList.contains('is-mobile-open'), false, 'Escape deve fechar a gaveta');
+      assertEqual(panel.getAttribute('role'), null, 'role="dialog" deve ser removido ao fechar');
+      assertEqual(panel.getAttribute('aria-modal'), null, 'aria-modal deve ser removido ao fechar');
+      assertEqual(doc.elements['timeline-board'].inert, false, 'inert deve ser removido do timeline-board ao fechar');
+      assertEqual(doc.elements['filters-bar'].inert, false, 'inert deve ser removido do filters-bar ao fechar');
+      assertEqual(doc.elements['app-sidebar'].inert, false, 'inert deve ser removido do app-sidebar ao fechar');
+      assertEqual(
+        doc.activeElement,
+        cardBtn,
+        'Foco deve voltar ao card gatilho mesmo quando activeElement era null no clique (Safari)'
+      );
+    } finally {
+      if (prevWidth === undefined) {
+        delete globalThis.innerWidth;
+      } else {
+        globalThis.innerWidth = prevWidth;
+      }
+    }
   });
 
   log('Resumo JS: ' + passed + ' testes passaram.');

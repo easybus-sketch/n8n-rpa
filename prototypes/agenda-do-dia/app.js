@@ -242,7 +242,8 @@
 
   /**
    * Seleciona a próxima saída estritamente >= ao horário simulado (nunca retorna saída passada).
-   * Prioriza saída em embarque dentro do horizonte atual/futuro; caso contrário, a mais próxima >= clock.
+   * Escolhe sempre a próxima cronologicamente; usa status "em_embarque" apenas como desempate
+   * quando houver mais de uma saída no mesmo horário mais próximo.
    */
   function selectNextDeparture(departures, referenceClock) {
     var sorted = sortDeparturesByTime(departures);
@@ -267,7 +268,11 @@
       return null;
     }
 
+    var earliestMin = parseTimeToMinutes(upcoming[0].horario);
     for (var j = 0; j < upcoming.length; j += 1) {
+      if (parseTimeToMinutes(upcoming[j].horario) !== earliestMin) {
+        break;
+      }
       if (upcoming[j].status === 'em_embarque') {
         return upcoming[j];
       }
@@ -388,7 +393,7 @@
 
     if (typeof options.onSelect === 'function') {
       btn.addEventListener('click', function () {
-        options.onSelect(item.id, { openDrawer: true });
+        options.onSelect(item.id, { openDrawer: true, triggerEl: btn });
       });
     }
 
@@ -734,13 +739,13 @@
           item.recursoNome + ' — ' + (item.pendencia || 'Pendente')
         )
       );
-      (function (depId) {
-        chip.addEventListener('click', function () {
+      (function (depId, chipEl) {
+        chipEl.addEventListener('click', function () {
           if (typeof onSelect === 'function') {
-            onSelect(depId, { openDrawer: true, focusDepartureCard: true });
+            onSelect(depId, { openDrawer: true, focusDepartureCard: true, triggerEl: chipEl });
           }
         });
-      })(item.id);
+      })(item.id, chip);
       li.appendChild(chip);
       listEl.appendChild(li);
     }
@@ -770,6 +775,7 @@
 
     var currentFiltered = [];
     var lastDrawerTrigger = null;
+    var inertBackgroundNodes = [];
 
     var elements = {
       environmentBadge: doc.getElementById('environment-badge'),
@@ -883,12 +889,82 @@
       }
     }
 
-    function openMobileDrawer() {
+    function isDrawerOpen() {
+      return Boolean(elements.detailPanel && elements.detailPanel.classList.contains('is-mobile-open'));
+    }
+
+    function setBackgroundInert(shouldInert) {
+      if (shouldInert) {
+        if (inertBackgroundNodes.length > 0) {
+          return;
+        }
+        var current = elements.detailPanel;
+        while (current && current.tagName !== 'BODY' && current.parentNode && current.parentNode !== doc) {
+          var parent = current.parentNode;
+          var siblings = parent.children || [];
+          for (var i = 0; i < siblings.length; i += 1) {
+            var sibling = siblings[i];
+            if (sibling === current || sibling === elements.detailBackdrop) {
+              continue;
+            }
+            if (sibling.tagName === 'SCRIPT' || sibling.tagName === 'STYLE') {
+              continue;
+            }
+            var alreadyInert =
+              Boolean(sibling.inert) ||
+              (typeof sibling.hasAttribute === 'function' && sibling.hasAttribute('inert'));
+            if (!alreadyInert) {
+              sibling.inert = true;
+              if (typeof sibling.setAttribute === 'function') {
+                sibling.setAttribute('inert', '');
+              }
+              inertBackgroundNodes.push(sibling);
+            }
+          }
+          current = parent;
+        }
+        return;
+      }
+
+      for (var j = 0; j < inertBackgroundNodes.length; j += 1) {
+        var node = inertBackgroundNodes[j];
+        node.inert = false;
+        if (typeof node.removeAttribute === 'function') {
+          node.removeAttribute('inert');
+        }
+      }
+      inertBackgroundNodes = [];
+    }
+
+    function getDrawerFocusables() {
+      var list = [];
+      if (elements.detailPanel && typeof elements.detailPanel.querySelectorAll === 'function') {
+        var candidates = elements.detailPanel.querySelectorAll(
+          'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        for (var i = 0; i < candidates.length; i += 1) {
+          if (!candidates[i].hidden) {
+            list.push(candidates[i]);
+          }
+        }
+      }
+      if (list.length === 0 && elements.detailCloseBtn) {
+        list.push(elements.detailCloseBtn);
+      }
+      return list;
+    }
+
+    function openMobileDrawer(triggerEl) {
       if (!isMobileViewport() || !elements.detailPanel) {
         return;
       }
-      lastDrawerTrigger = doc.activeElement || null;
+      if (!isDrawerOpen() || triggerEl) {
+        lastDrawerTrigger = triggerEl || doc.activeElement || null;
+      }
       elements.detailPanel.classList.toggle('is-mobile-open', true);
+      elements.detailPanel.setAttribute('role', 'dialog');
+      elements.detailPanel.setAttribute('aria-modal', 'true');
+      setBackgroundInert(true);
       if (elements.detailBackdrop) {
         elements.detailBackdrop.hidden = false;
       }
@@ -901,8 +977,13 @@
       if (!elements.detailPanel) {
         return;
       }
-      var wasOpen = elements.detailPanel.classList.contains('is-mobile-open');
+      var wasOpen = isDrawerOpen();
       elements.detailPanel.classList.toggle('is-mobile-open', false);
+      if (typeof elements.detailPanel.removeAttribute === 'function') {
+        elements.detailPanel.removeAttribute('role');
+        elements.detailPanel.removeAttribute('aria-modal');
+      }
+      setBackgroundInert(false);
       if (elements.detailBackdrop) {
         elements.detailBackdrop.hidden = true;
       }
@@ -926,15 +1007,18 @@
       syncSelectionInPlace();
       renderInspector(doc, elements.inspectorBody, target);
 
-      if (options.focusDepartureCard) {
+      var willOpenMobileDrawer = Boolean(options.openDrawer && isMobileViewport());
+
+      if (options.focusDepartureCard && !willOpenMobileDrawer) {
         var cardBtn = findCardButton(id);
         if (cardBtn && typeof cardBtn.focus === 'function') {
           cardBtn.focus();
         }
       }
 
-      if (options.openDrawer && isMobileViewport()) {
-        openMobileDrawer();
+      if (willOpenMobileDrawer) {
+        var trigger = options.triggerEl || findCardButton(id) || doc.activeElement || null;
+        openMobileDrawer(trigger);
       }
     }
 
@@ -1055,6 +1139,11 @@
       syncButtonGroup(elements.resourceButtons, 'data-resource-filter', 'todos');
       syncButtonGroup(elements.statusButtons, 'data-status-filter', 'todos');
       render();
+
+      var focusTarget = elements.searchInput || (elements.shiftButtons && elements.shiftButtons[0]) || null;
+      if (focusTarget && typeof focusTarget.focus === 'function') {
+        focusTarget.focus();
+      }
     }
 
     if (elements.searchInput) {
@@ -1103,7 +1192,11 @@
       elements.nextFocusBtn.addEventListener('click', function () {
         var targetId = elements.nextFocusBtn.getAttribute('data-focus-departure');
         if (targetId) {
-          selectDeparture(targetId, { openDrawer: true, focusDepartureCard: !isMobileViewport() });
+          selectDeparture(targetId, {
+            openDrawer: true,
+            focusDepartureCard: !isMobileViewport(),
+            triggerEl: elements.nextFocusBtn
+          });
         }
       });
     }
@@ -1124,7 +1217,52 @@
 
     if (typeof doc.addEventListener === 'function') {
       doc.addEventListener('keydown', function (event) {
-        if (event && event.key === 'Escape') {
+        if (!event) {
+          return;
+        }
+        if (event.key === 'Escape') {
+          closeMobileDrawer();
+          return;
+        }
+        if (event.key === 'Tab' && isDrawerOpen()) {
+          var focusables = getDrawerFocusables();
+          if (focusables.length === 0) {
+            return;
+          }
+          var first = focusables[0];
+          var last = focusables[focusables.length - 1];
+          var active = doc.activeElement;
+          var isInside =
+            elements.detailPanel &&
+            typeof elements.detailPanel.contains === 'function' &&
+            active &&
+            elements.detailPanel.contains(active);
+
+          if (!isInside || focusables.length === 1) {
+            if (typeof event.preventDefault === 'function') {
+              event.preventDefault();
+            }
+            first.focus();
+            return;
+          }
+          if (event.shiftKey && active === first) {
+            if (typeof event.preventDefault === 'function') {
+              event.preventDefault();
+            }
+            last.focus();
+          } else if (!event.shiftKey && active === last) {
+            if (typeof event.preventDefault === 'function') {
+              event.preventDefault();
+            }
+            first.focus();
+          }
+        }
+      });
+    }
+
+    if (root && typeof root.addEventListener === 'function') {
+      root.addEventListener('resize', function () {
+        if (!isMobileViewport() && isDrawerOpen()) {
           closeMobileDrawer();
         }
       });
