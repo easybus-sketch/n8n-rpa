@@ -1,33 +1,20 @@
-# Protótipo isolado — Agenda do dia (`turismo-agenda-dia-001`)
+# Protótipo isolado — Agenda do dia (`turismo-agenda-opcao1-menus-002`)
 
-Protótipo visual e funcional **100% isolado e somente leitura** da tela **Agenda do dia**, redesenhado integralmente como **Central de Operação do Píer**, sem grade de 4 KPIs grandes nem tabela genérica.
+Protótipo visual e funcional **100% isolado e somente leitura** da tela **Agenda do dia (Opção 1: Linha do Tempo Limpa — Central do Pier)**, seguindo literalmente a referência visual anexada na issue #3 (`op_o_1_agenda_do_dia_linha_do_tempo_limpa.html`) com 6 menus clicáveis e sidebar levemente ampliada sem overflow.
 
-## Arquitetura da tela (somente leitura)
-- **Resumo compacto operacional**: barra horizontal enxuta com saídas por turno, frota alocada, ocupação/vagas e pendências abertas.
-- **Faixa de atenção imediata**:
-  - **Próxima saída**: considera exclusivamente saídas com horário igual ou posterior ao horário simulado (`09:10`), sem exibir saídas já passadas.
-  - **Exceções e pendências**: acesso rápido às saídas pendentes com filtro dedicado.
-- **Linha do tempo agrupada por Manhã, Tarde e Noite**:
-  - Marcador explícito do horário simulado atual (`09:10 · Agora`) na posição cronológica correta.
-  - Ordem de leitura por saída: horário grande, status com texto e ícone, passeio e cliente, embarcação/veículo, responsável, ocupação/capacidade com barra e vagas, ponto de encontro, pendência e próxima ação quando aplicável.
-- **Desktop (`>= 1024px`)**: navegação lateral estreita (`Agenda`, `Reservas`, `Clientes`, `Embarcações/Veículos`, `Financeiro`, `Configurações` — apenas `Agenda` ativa no protótipo), topo com data e busca, filtros em chips e painel lateral fixo de detalhes ao selecionar uma saída, preservando o foco de teclado.
-- **Mobile (`390px`)**: cards cronológicos curtos sem repetir rótulos de tabela (1ª linha: horário/status/ocupação; 2ª linha: passeio/cliente; 3ª linha: recurso/responsável/ponto de encontro; faixa de pendência em destaque quando aplicável), alvos de toque grandes (`>= 44px`), contraste alto e gaveta contextual de detalhes com retorno de foco.
-- **Dados 100% fictícios e isolados** em `prototypes/agenda-do-dia/data/mock-departures.js`, sem banco real, API externa, login, pagamento ou dados reais de clientes.
-
-## Base de governança e skills no repositório
-- Instruções na raiz: `AGENTS.md` e `CLAUDE.md`
-- Documentação compartilhada: `docs/design-system-pier.md` e `docs/rpa-workflow-contract.md`
-- Skills em `.agents/skills/` e espelho idêntico em `.claude/skills/`:
-  - `frontend-product-design/SKILL.md`
-  - `visual-qa-screenshots/SKILL.md` (com `scripts/capture_screenshots.swift`)
-  - `accessibility-qa/SKILL.md`
-  - `rpa-orchestration/SKILL.md`
+## Direção visual e arquitetura (Opção 1)
+- **Paleta e superfícies limpas**: fundo `#F8F9FB`, sidebar branca `#FFFFFF`, superfícies brancas/cinza muito claro (`#FFFFFF`, `#F2F4F5`, `#ECEEF0`), bordas leves `#D5DCE0`, primário petróleo `#004152` e pílula ativa do menu `#CEE6F1`/`#1D333C`. Sem barra superior escura nem superfícies bege/areia.
+- **Sidebar navegável (`252px` no desktop)**: itens com fonte `15px`, ícones `22px` e espaçamento confortável sem quebra nem corte em `Embarcações` e `Configurações`.
+- **6 menus clicáveis (`Agenda`, `Reservas`, `Clientes`, `Embarcações`, `Financeiro`, `Configurações`)**: alternam a visão ativa com `aria-current="page"`, navegação por teclado (`ArrowUp`/`ArrowDown`/`ArrowLeft`/`ArrowRight`/`Home`/`End`/`Escape`) e atalhos de retorno para a `Agenda`.
+- **Resumo operacional enxuto (4 cards limpos)**: Saídas programadas (`9/9 · 4M · 3T · 2N`), Frota alocada (`6 · 3 emb. · 3 veíc.`), Ocupação total (`79% · 101/128 pax`) e Pendências (`3`) com atalho `Filtrar`.
+- **Linha do tempo limpa e painel lateral de detalhes**: filtros por turno (`Todos`, `Manhã`, `Tarde`, `Noite`), recurso e status; marcador cronológico `09:10` com tempo até a próxima saída futura (sem exibir saídas já passadas como próxima saída); cards leves e inspector sticky à direita (gaveta modal acessível com `role="dialog"`, `inert` e retorno de foco no mobile).
+- **Dados 100% fictícios e isolados** em `prototypes/agenda-do-dia/data/mock-departures.js`, sem backend, banco real, login, pagamento ou dados reais de clientes.
 
 ## Evidências visuais verificáveis (QA Desktop e Mobile)
 Todas as evidências visuais (14 PNGs + relatório verificável) ficam em `prototypes/agenda-do-dia/screenshots/`:
-- **Desktop (`1440px` e `1024px`, 7 estados)**: Agenda (`desktop-1440.png` e `desktop-1024.png`), Reservas (`desktop-reservas-1440.png`), Clientes (`desktop-clientes-1440.png`), Embarcações (`desktop-embarcacoes-1440.png`), Financeiro (`desktop-financeiro-1440.png`) e Configurações (`desktop-configuracoes-1440.png`).
-- **Mobile (`390px`, 7 estados)**: Agenda (`mobile-390.png`), menu mobile aberto (`mobile-menu-open-390.png`), Reservas (`mobile-reservas-390.png`), Clientes (`mobile-clientes-390.png`), Embarcações (`mobile-embarcacoes-390.png`), Financeiro (`mobile-financeiro-390.png`) e Configurações (`mobile-configuracoes-390.png`).
-- **Relatório verificável** (`overflowX: false`, `offendingElements: []` nos 14 estados, `sidebarWidth: 248` em `1440px` e `1024px`, `focusPreserved: true` na Agenda desktop e `resizeFocusPreserved: true` entre `1024px` e `390px`): `prototypes/agenda-do-dia/screenshots/qa-report.json`.
+- **Desktop (`1440px` e `1024px`, 7 estados)**: Agenda (`prototypes/agenda-do-dia/screenshots/desktop-1440.png` e `prototypes/agenda-do-dia/screenshots/desktop-1024.png`), Reservas (`prototypes/agenda-do-dia/screenshots/desktop-reservas-1440.png`), Clientes (`prototypes/agenda-do-dia/screenshots/desktop-clientes-1440.png`), Embarcações (`prototypes/agenda-do-dia/screenshots/desktop-embarcacoes-1440.png`), Financeiro (`prototypes/agenda-do-dia/screenshots/desktop-financeiro-1440.png`) e Configurações (`prototypes/agenda-do-dia/screenshots/desktop-configuracoes-1440.png`).
+- **Mobile (`390px`, 7 estados)**: Agenda (`prototypes/agenda-do-dia/screenshots/mobile-390.png`), menu mobile aberto (`prototypes/agenda-do-dia/screenshots/mobile-menu-open-390.png`), Reservas (`prototypes/agenda-do-dia/screenshots/mobile-reservas-390.png`), Clientes (`prototypes/agenda-do-dia/screenshots/mobile-clientes-390.png`), Embarcações (`prototypes/agenda-do-dia/screenshots/mobile-embarcacoes-390.png`), Financeiro (`prototypes/agenda-do-dia/screenshots/mobile-financeiro-390.png`) e Configurações (`prototypes/agenda-do-dia/screenshots/mobile-configuracoes-390.png`).
+- **Relatório verificável** (`overflowX: false`, `offendingElements: []` nos 14 estados, `bodyBg: rgb(248, 249, 251)`, `sidebarBg: rgb(255, 255, 255)`, `sidebarWidth: 252` em `1440px` e `1024px`, `navFontSize: 15`, `navIconSize: 22`, `navItemsOverflow: false`, `focusPreserved: true` e `resizeFocusPreserved: true`): `prototypes/agenda-do-dia/screenshots/qa-report.json`.
 
 Para regenerar screenshots e relatório localmente no macOS (100% offline via WebKit):
 

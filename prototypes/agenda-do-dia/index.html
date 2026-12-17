@@ -3,131 +3,135 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Agenda do dia — Central de Operação do Píer</title>
+  <title>Agenda do dia (Linha do Tempo Limpa) — Central do Pier</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <a class="skip-link" href="#main-content">Pular para o conteúdo principal</a>
 
-  <div class="env-strip" role="note" aria-label="Aviso de ambiente isolado e modo somente leitura">
-    <div class="env-strip__inner">
-      <div class="env-strip__badges">
-        <span class="env-pill env-pill--mock" id="environment-badge">Protótipo isolado • Dados fictícios</span>
-        <span class="env-pill env-pill--readonly" id="readonly-badge">Somente leitura</span>
-      </div>
-      <span class="env-strip__note">
-        Consulta operacional isolada — sem banco real, edição, login, pagamentos ou dados reais de clientes.
-      </span>
-    </div>
-  </div>
-
   <div class="app-shell">
+    <!-- Sidebar -->
     <aside class="app-sidebar" id="app-sidebar" aria-label="Navegação operacional">
-      <div class="sidebar-brand">
-        <span class="sidebar-brand__mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="5" r="2.2" />
-            <line x1="12" y1="7.2" x2="12" y2="20" />
-            <path d="M5 13a7 7 0 0 0 14 0" />
-            <line x1="8.5" y1="10.5" x2="15.5" y2="10.5" />
-          </svg>
-        </span>
-        <div class="sidebar-brand__text">
-          <strong class="sidebar-brand__name">Central do Píer</strong>
-          <span class="sidebar-brand__sub">Operação diária</span>
+      <div class="sidebar-top">
+        <!-- Brand -->
+        <div class="sidebar-brand">
+          <div class="sidebar-brand__mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="5" r="2.2" />
+              <line x1="12" y1="7.2" x2="12" y2="20" />
+              <path d="M5 13a7 7 0 0 0 14 0" />
+              <line x1="8.5" y1="10.5" x2="15.5" y2="10.5" />
+            </svg>
+          </div>
+          <div class="sidebar-brand__text">
+            <strong class="sidebar-brand__name">Central do Pier</strong>
+            <span class="sidebar-brand__sub">Operação diária</span>
+          </div>
         </div>
+
+        <!-- Navigation -->
+        <nav class="sidebar-nav" id="sidebar-nav" aria-label="Navegação principal">
+          <ul class="sidebar-nav__list">
+            <li>
+              <button type="button" class="nav-item is-active" aria-current="page" data-nav-item="agenda">
+                <span class="nav-item__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="4.5" width="18" height="16.5" rx="2.2" />
+                    <line x1="3" y1="9.5" x2="21" y2="9.5" />
+                    <line x1="8" y1="2.5" x2="8" y2="6" />
+                    <line x1="16" y1="2.5" x2="16" y2="6" />
+                  </svg>
+                </span>
+                <span class="nav-item__label">Agenda</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" class="nav-item" data-nav-item="reservas">
+                <span class="nav-item__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4V8Z" />
+                    <line x1="9" y1="9" x2="9" y2="15" stroke-dasharray="2 2" />
+                  </svg>
+                </span>
+                <span class="nav-item__label">Reservas</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" class="nav-item" data-nav-item="clientes">
+                <span class="nav-item__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="9" cy="8" r="3" />
+                    <path d="M3.5 19a5.5 5.5 0 0 1 11 0" />
+                    <circle cx="16.5" cy="9" r="2.5" />
+                    <path d="M16 19a4.5 4.5 0 0 1 4.5-3.5" />
+                  </svg>
+                </span>
+                <span class="nav-item__label">Clientes</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" class="nav-item" data-nav-item="embarcacoes">
+                <span class="nav-item__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 15.5 6 9h12l2 6.5" />
+                    <path d="M9 9V5.5h6V9" />
+                    <path d="M2.5 18.5c1.8 1 3.6 1 5.4 0 1.8-1 3.6-1 5.4 0 1.8 1 3.6 1 5.4 0 .9-.5 1.9-.7 2.8-.7" />
+                  </svg>
+                </span>
+                <span class="nav-item__label">Embarcações</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" class="nav-item" data-nav-item="financeiro">
+                <span class="nav-item__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2.5" y="5.5" width="19" height="13" rx="2.2" />
+                    <circle cx="12" cy="12" r="2.75" />
+                    <line x1="6" y1="9" x2="6.01" y2="9" />
+                    <line x1="18" y1="15" x2="18.01" y2="15" />
+                  </svg>
+                </span>
+                <span class="nav-item__label">Financeiro</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" class="nav-item" data-nav-item="configuracoes">
+                <span class="nav-item__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="3" />
+                    <path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6" />
+                  </svg>
+                </span>
+                <span class="nav-item__label">Configurações</span>
+              </button>
+            </li>
+          </ul>
+        </nav>
       </div>
 
-      <nav class="sidebar-nav" id="sidebar-nav" aria-label="Módulos da central">
-        <ul class="sidebar-nav__list">
-          <li>
-            <button type="button" class="nav-item is-active" aria-current="page" data-nav-item="agenda">
-              <span class="nav-item__icon" aria-hidden="true">
-                <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="3" y="4" width="14" height="13" rx="2" />
-                  <line x1="3" y1="8.5" x2="17" y2="8.5" />
-                  <line x1="7" y1="2.5" x2="7" y2="5.5" />
-                  <line x1="13" y1="2.5" x2="13" y2="5.5" />
-                </svg>
-              </span>
-              <span class="nav-item__label">Agenda</span>
-            </button>
-          </li>
-          <li>
-            <button type="button" class="nav-item" data-nav-item="reservas">
-              <span class="nav-item__icon" aria-hidden="true">
-                <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="3.5" y="4" width="13" height="12" rx="1.8" />
-                  <line x1="6.8" y1="8.2" x2="13.2" y2="8.2" />
-                  <line x1="6.8" y1="11.8" x2="11.4" y2="11.8" />
-                </svg>
-              </span>
-              <span class="nav-item__label">Reservas</span>
-            </button>
-          </li>
-          <li>
-            <button type="button" class="nav-item" data-nav-item="clientes">
-              <span class="nav-item__icon" aria-hidden="true">
-                <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="8" cy="6.5" r="2.5" />
-                  <path d="M3.5 15.5a4.5 4.5 0 0 1 9 0" />
-                  <circle cx="14" cy="7.5" r="2" />
-                  <path d="M13 15.5a3.5 3.5 0 0 1 3.8-3" />
-                </svg>
-              </span>
-              <span class="nav-item__label">Clientes</span>
-            </button>
-          </li>
-          <li>
-            <button type="button" class="nav-item" data-nav-item="embarcacoes">
-              <span class="nav-item__icon" aria-hidden="true">
-                <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M3 13l1.5-5h11L17 13" />
-                  <path d="M2 15.8c1.5.9 3 .9 4.5 0s3-.9 4.5 0 3 .9 4.5 0 2.5-.4 2.5-.4" />
-                  <path d="M8 8V5h4v3" />
-                </svg>
-              </span>
-              <span class="nav-item__label">Embarcações</span>
-            </button>
-          </li>
-          <li>
-            <button type="button" class="nav-item" data-nav-item="financeiro">
-              <span class="nav-item__icon" aria-hidden="true">
-                <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="3" y="5" width="14" height="10" rx="2" />
-                  <circle cx="10" cy="10" r="2.2" />
-                </svg>
-              </span>
-              <span class="nav-item__label">Financeiro</span>
-            </button>
-          </li>
-          <li>
-            <button type="button" class="nav-item" data-nav-item="configuracoes">
-              <span class="nav-item__icon" aria-hidden="true">
-                <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="10" cy="10" r="2.6" />
-                  <path d="M10 3.2v1.6M10 15.2v1.6M3.2 10h1.6M15.2 10h1.6M5.2 5.2l1.1 1.1M13.7 13.7l1.1 1.1M14.8 5.2l-1.1 1.1M6.3 13.7l-1.1 1.1" />
-                </svg>
-              </span>
-              <span class="nav-item__label">Configurações</span>
-            </button>
-          </li>
-        </ul>
-      </nav>
-
-      <div class="sidebar-footer">
-        <p class="sidebar-footer__title">Consulta navegável</p>
-        <p class="sidebar-footer__desc">Todos os 6 módulos exibem dados fictícios em modo somente leitura.</p>
-        <p class="sidebar-footer__notice" id="nav-scope-notice" aria-live="polite"></p>
+      <!-- Subtle bottom status -->
+      <div class="sidebar-status" role="note" aria-label="Status operacional e modo somente leitura">
+        <div class="sidebar-status__row">
+          <span class="sidebar-status__dot" aria-hidden="true"></span>
+          <span class="sidebar-status__title" id="pier-condition-label">Maré calma · Ativa</span>
+        </div>
+        <p class="sidebar-status__desc" id="readonly-badge">Modo consulta operacional</p>
+        <p class="sidebar-status__meta" id="environment-badge">Somente leitura · Dados fictícios</p>
+        <p class="sr-only" id="nav-scope-notice" aria-live="polite"></p>
       </div>
     </aside>
 
+    <!-- Main Content -->
     <div class="app-workspace">
+      <!-- Top Header -->
       <header class="workspace-header">
         <div class="workspace-header__left">
           <div class="workspace-header__title-row">
             <h1 class="page-title" id="page-title" tabindex="-1">Agenda do dia</h1>
-            <span class="clock-chip" id="pier-clock-label">Agora 09:10</span>
+            <span class="clock-pill" id="pier-clock-label">
+              <span class="clock-pill__dot" aria-hidden="true"></span>
+              <span id="pier-clock-text">Agora 09:10</span>
+            </span>
             <button
               type="button"
               class="mobile-nav-toggle"
@@ -138,19 +142,15 @@
               Menus
             </button>
           </div>
-          <div class="workspace-header__subrow">
-            <p class="page-date" id="agenda-date-label">Carregando data...</p>
-            <span class="header-sep" aria-hidden="true">•</span>
-            <span class="pier-condition" id="pier-condition-label">Maré calma • Operação ativa</span>
-          </div>
+          <p class="page-date" id="agenda-date-label">Quarta-feira, 16 de dezembro de 2026</p>
         </div>
 
         <div class="workspace-header__search" id="workspace-search-wrap">
-          <label class="sr-only" for="search-input">Buscar saída na agenda</label>
+          <label class="sr-only" for="search-input">Buscar passeio, cliente ou recurso</label>
           <span class="search-icon" aria-hidden="true">
-            <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="9" cy="9" r="5.5" />
-              <line x1="13.2" y1="13.2" x2="17" y2="17" />
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="6.5" />
+              <line x1="16" y1="16" x2="20.5" y2="20.5" />
             </svg>
           </span>
           <input
@@ -163,7 +163,8 @@
         </div>
       </header>
 
-      <nav class="mobile-nav-drawer" id="mobile-nav-drawer" aria-label="Módulos da central (mobile)" hidden>
+      <!-- Mobile Navigation Drawer -->
+      <nav class="mobile-nav-drawer" id="mobile-nav-drawer" aria-label="Navegação principal (mobile)" hidden>
         <div class="mobile-nav-drawer__chips">
           <button type="button" class="mobile-nav-chip is-active" aria-current="page" data-nav-item="agenda">Agenda</button>
           <button type="button" class="mobile-nav-chip" data-nav-item="reservas">Reservas</button>
@@ -172,112 +173,97 @@
           <button type="button" class="mobile-nav-chip" data-nav-item="financeiro">Financeiro</button>
           <button type="button" class="mobile-nav-chip" data-nav-item="configuracoes">Configurações</button>
         </div>
-        <p class="mobile-nav-drawer__hint">Selecione um módulo para consultar os dados fictícios em modo somente leitura.</p>
+        <p class="mobile-nav-drawer__hint">Consulta operacional em modo somente leitura · Dados fictícios</p>
       </nav>
 
+      <!-- Workspace Body -->
       <main id="main-content" class="workspace-main">
         <div class="module-view" id="module-agenda" data-module-view="agenda">
-          <section class="ops-summary-bar" aria-label="Resumo compacto operacional">
-            <div class="ops-metric">
-              <span class="ops-metric__label">Saídas</span>
-              <strong class="ops-metric__value" id="summary-departures">0 / 0</strong>
-              <span class="ops-metric__sub" id="summary-shifts">0 manhã · 0 tarde · 0 noite</span>
-            </div>
-            <div class="ops-metric">
-              <span class="ops-metric__label">Frota</span>
-              <strong class="ops-metric__value" id="summary-fleet">0 emb. · 0 veíc.</strong>
-            </div>
-            <div class="ops-metric">
-              <span class="ops-metric__label">Ocupação</span>
-              <strong class="ops-metric__value" id="summary-occupancy">0/0 pax</strong>
-              <span class="ops-metric__sub" id="summary-seats">0% · 0 vagas livres</span>
-            </div>
-            <div class="ops-metric ops-metric--attention" id="summary-pending-box">
-              <span class="ops-metric__label">Pendências</span>
-              <strong class="ops-metric__value" id="summary-pending">0</strong>
-              <span class="ops-metric__sub" id="summary-pending-sub">Sem exceções</span>
-            </div>
-            <div class="ops-summary-bar__live" aria-live="polite" aria-atomic="true">
-              <span class="live-count" id="visible-count-pill">0 saídas exibidas</span>
-            </div>
-          </section>
-
-          <section class="attention-strip" aria-label="Próxima saída e exceções em destaque">
-            <article class="next-callout" id="next-departure-card" aria-labelledby="next-departure-heading">
-              <div class="next-callout__head">
-                <span class="next-callout__kicker" id="next-departure-kicker">Próxima saída</span>
-                <span class="next-callout__eta" id="next-departure-eta">--</span>
-              </div>
-              <div class="next-callout__body">
-                <strong class="next-callout__time" id="next-departure-time">--:--</strong>
-                <div class="next-callout__info">
-                  <h2 class="next-callout__title" id="next-departure-heading">Carregando...</h2>
-                  <p class="next-callout__meta" id="next-departure-meta">--</p>
-                </div>
-                <button type="button" class="next-callout__btn" id="next-departure-focus-btn" hidden>
-                  Ver detalhes
-                </button>
+          <!-- KPI Strip (Opção 1) -->
+          <section class="kpi-strip" aria-label="Resumo operacional">
+            <article class="kpi-card">
+              <span class="kpi-card__label">Saídas programadas</span>
+              <div class="kpi-card__values">
+                <strong class="kpi-card__metric" id="summary-departures">9/9</strong>
+                <span class="kpi-card__sub" id="summary-shifts">4M · 3T · 2N</span>
               </div>
             </article>
 
-            <article class="exceptions-callout" id="exceptions-card" aria-labelledby="exceptions-heading">
-              <div class="exceptions-callout__head">
-                <h2 class="exceptions-callout__title" id="exceptions-heading">Exceções e pendências</h2>
-                <button type="button" class="exceptions-filter-btn" id="quick-pending-filter-btn" aria-pressed="false">
-                  Filtrar pendentes
+            <article class="kpi-card">
+              <span class="kpi-card__label">Frota alocada</span>
+              <div class="kpi-card__values">
+                <strong class="kpi-card__metric" id="summary-fleet-total">6</strong>
+                <span class="kpi-card__sub" id="summary-fleet">3 emb. · 3 veíc.</span>
+              </div>
+            </article>
+
+            <article class="kpi-card">
+              <span class="kpi-card__label">Ocupação total</span>
+              <div class="kpi-card__values">
+                <strong class="kpi-card__metric" id="summary-occupancy-pct">79%</strong>
+                <span class="kpi-card__sub" id="summary-occupancy">101/128 pax</span>
+              </div>
+            </article>
+
+            <article class="kpi-card" id="summary-pending-box">
+              <div class="kpi-card__head">
+                <span class="kpi-card__label">Pendências</span>
+                <button
+                  type="button"
+                  class="kpi-filter-link"
+                  id="quick-pending-filter-btn"
+                  aria-pressed="false"
+                >
+                  Filtrar
                 </button>
               </div>
-              <ul class="exceptions-list" id="exceptions-list"></ul>
+              <div class="kpi-card__values">
+                <strong class="kpi-card__metric kpi-card__metric--warning" id="summary-pending">3</strong>
+                <span class="kpi-card__sub" id="summary-pending-sub">Exigem atenção</span>
+              </div>
             </article>
           </section>
 
-          <section class="filters-bar" aria-label="Filtros da agenda em chips">
-            <div class="chip-group">
-              <span class="chip-group__label" id="shift-filter-label">Turno</span>
-              <div class="chip-row" role="group" aria-labelledby="shift-filter-label">
-                <button type="button" class="filter-chip is-active" data-shift-filter="todos" aria-pressed="true">Todos</button>
-                <button type="button" class="filter-chip" data-shift-filter="manha" aria-pressed="false">Manhã</button>
-                <button type="button" class="filter-chip" data-shift-filter="tarde" aria-pressed="false">Tarde</button>
-                <button type="button" class="filter-chip" data-shift-filter="noite" aria-pressed="false">Noite</button>
-              </div>
-            </div>
-
-            <div class="chip-group">
-              <span class="chip-group__label" id="resource-filter-label">Recurso</span>
-              <div class="chip-row" role="group" aria-labelledby="resource-filter-label">
-                <button type="button" class="filter-chip is-active" data-resource-filter="todos" aria-pressed="true">Todos</button>
-                <button type="button" class="filter-chip" data-resource-filter="embarcacao" aria-pressed="false">Embarcações</button>
-                <button type="button" class="filter-chip" data-resource-filter="veiculo" aria-pressed="false">Veículos</button>
-              </div>
-            </div>
-
-            <div class="chip-group">
-              <span class="chip-group__label" id="status-filter-label">Status</span>
-              <div class="chip-row" role="group" aria-labelledby="status-filter-label">
-                <button type="button" class="filter-chip is-active" data-status-filter="todos" aria-pressed="true">Todos</button>
-                <button type="button" class="filter-chip" data-status-filter="em_embarque" aria-pressed="false">Em embarque</button>
-                <button type="button" class="filter-chip" data-status-filter="confirmada" aria-pressed="false">Confirmada</button>
-                <button type="button" class="filter-chip filter-chip--attention" data-status-filter="pendente" aria-pressed="false">Pendente</button>
-                <button type="button" class="filter-chip" data-status-filter="em_rota" aria-pressed="false">Em rota</button>
-              </div>
-            </div>
-
-            <div class="filters-bar__actions">
-              <button type="button" id="reset-filters-btn" class="reset-btn" hidden>
-                Limpar filtros
-              </button>
-            </div>
-          </section>
-
+          <!-- Master-Detail Split -->
           <div class="ops-split">
-            <section class="timeline-board" aria-labelledby="timeline-heading">
-              <div class="timeline-board__head">
-                <div>
-                  <h2 id="timeline-heading" class="section-heading">Linha do tempo limpa</h2>
-                  <p class="section-sub">Selecione uma saída para consultar o manifesto completo (somente leitura).</p>
+            <!-- Left: Clean Filter Bar + Timeline -->
+            <div class="timeline-board" id="timeline-board">
+              <section class="filters-bar" id="filters-bar" aria-label="Filtros da agenda">
+                <div class="turno-group" role="group" aria-label="Filtrar por turno">
+                  <button type="button" class="filter-turno-btn is-active" data-shift-filter="todos" aria-pressed="true">Todos</button>
+                  <button type="button" class="filter-turno-btn" data-shift-filter="manha" aria-pressed="false">Manhã</button>
+                  <button type="button" class="filter-turno-btn" data-shift-filter="tarde" aria-pressed="false">Tarde</button>
+                  <button type="button" class="filter-turno-btn" data-shift-filter="noite" aria-pressed="false">Noite</button>
                 </div>
-                <span class="timeline-board__clock-note" id="timeline-clock-note">Referência simulada: 09:10</span>
+
+                <div class="filter-selects">
+                  <label class="sr-only" for="select-recurso">Filtrar por recurso</label>
+                  <select id="select-recurso" class="filter-select" aria-label="Filtrar por recurso">
+                    <option value="todos">Todos recursos</option>
+                    <option value="embarcacao">Embarcações</option>
+                    <option value="veiculo">Veículos</option>
+                  </select>
+
+                  <label class="sr-only" for="select-status">Filtrar por status</label>
+                  <select id="select-status" class="filter-select" aria-label="Filtrar por status">
+                    <option value="todos">Todos status</option>
+                    <option value="em_embarque">Em embarque</option>
+                    <option value="confirmada">Confirmada</option>
+                    <option value="pendente">Pendente</option>
+                    <option value="em_rota">Em rota</option>
+                  </select>
+
+                  <button type="button" id="reset-filters-btn" class="reset-btn" hidden>
+                    Limpar filtros
+                  </button>
+                </div>
+              </section>
+
+              <div class="sr-only" aria-live="polite" aria-atomic="true">
+                <span id="visible-count-pill">9 saídas exibidas</span>
               </div>
+
+              <div id="next-departure-notice" class="next-status-banner" hidden></div>
 
               <div id="timeline-container" class="timeline-container"></div>
 
@@ -288,16 +274,14 @@
                 </p>
                 <button type="button" id="empty-reset-btn" class="primary-btn">Mostrar todas as saídas</button>
               </div>
-            </section>
+            </div>
 
             <div class="detail-backdrop" id="detail-backdrop" hidden></div>
 
+            <!-- Right: Inspector Drawer -->
             <aside class="detail-panel" id="detail-panel" aria-labelledby="inspector-heading">
-              <div class="detail-panel__head">
-                <div>
-                  <h2 id="inspector-heading" class="detail-panel__title">Detalhes da saída</h2>
-                  <span class="detail-panel__tag">Consulta • Somente leitura</span>
-                </div>
+              <div class="detail-panel__mobile-bar">
+                <h2 id="inspector-heading" class="detail-panel__mobile-title">Detalhes da saída</h2>
                 <button
                   type="button"
                   class="detail-panel__close"
@@ -371,8 +355,8 @@
       </main>
 
       <footer class="workspace-footer">
-        <span>Protótipo isolado — Tarefa <code>turismo-agenda-opcao1-menus-002</code> • Somente leitura</span>
-        <span>Todos os dados operacionais exibidos são fictícios para fins de demonstração.</span>
+        <span>Central do Pier · Modo consulta somente leitura</span>
+        <span>Dados operacionais 100% fictícios para demonstração.</span>
       </footer>
     </div>
   </div>

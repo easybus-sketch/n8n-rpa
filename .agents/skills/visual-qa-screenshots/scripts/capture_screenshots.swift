@@ -114,6 +114,23 @@ final class VisualQACapturer: NSObject, WKNavigationDelegate {
           const mobileNavOpen = Boolean(mobileDrawer && !mobileDrawer.hidden);
           const sidebarEl = document.querySelector('.app-sidebar');
           const sidebarWidth = sidebarEl ? Math.round(sidebarEl.getBoundingClientRect().width) : 0;
+          const bodyBg = body ? window.getComputedStyle(body).backgroundColor : '';
+          const sidebarBg = sidebarEl ? window.getComputedStyle(sidebarEl).backgroundColor : '';
+          const firstNavItem = document.querySelector('#sidebar-nav .nav-item');
+          const navFontSize = firstNavItem ? parseFloat(window.getComputedStyle(firstNavItem).fontSize) || 0 : 0;
+          const firstNavSvg = document.querySelector('#sidebar-nav .nav-item__icon svg');
+          const navIconSize = firstNavSvg ? Math.round(firstNavSvg.getBoundingClientRect().width) : 0;
+          let navItemsOverflow = false;
+          if (sidebarWidth > 0) {
+            const navLabels = document.querySelectorAll('#sidebar-nav .nav-item__label');
+            for (let n = 0; n < navLabels.length; n += 1) {
+              const lbl = navLabels[n];
+              if (lbl.scrollWidth > lbl.clientWidth + 1) {
+                navItemsOverflow = true;
+                break;
+              }
+            }
+          }
           const offendingElements = [];
           const all = document.querySelectorAll('*');
           for (let i = 0; i < all.length; i += 1) {
@@ -145,6 +162,11 @@ final class VisualQACapturer: NSObject, WKNavigationDelegate {
             activeModule: activeModule,
             mobileNavOpen: mobileNavOpen,
             sidebarWidth: sidebarWidth,
+            bodyBg: bodyBg,
+            sidebarBg: sidebarBg,
+            navFontSize: navFontSize,
+            navIconSize: navIconSize,
+            navItemsOverflow: navItemsOverflow,
             offendingElements: offendingElements
           };
         })();
@@ -167,6 +189,11 @@ final class VisualQACapturer: NSObject, WKNavigationDelegate {
             let activeModule = dict["activeModule"] as? String ?? ""
             let mobileNavOpen = (dict["mobileNavOpen"] as? NSNumber)?.boolValue ?? false
             let sidebarWidth = (dict["sidebarWidth"] as? NSNumber)?.intValue ?? 0
+            let bodyBg = dict["bodyBg"] as? String ?? ""
+            let sidebarBg = dict["sidebarBg"] as? String ?? ""
+            let navFontSize = (dict["navFontSize"] as? NSNumber)?.doubleValue ?? 0
+            let navIconSize = (dict["navIconSize"] as? NSNumber)?.intValue ?? 0
+            let navItemsOverflow = (dict["navItemsOverflow"] as? NSNumber)?.boolValue ?? false
             let offendingElements = dict["offendingElements"] as? [[String: Any]] ?? []
             let overflowX = scrollWidth > (clientWidth + 1.0) || !offendingElements.isEmpty
 
@@ -240,6 +267,11 @@ final class VisualQACapturer: NSObject, WKNavigationDelegate {
                                 "clientWidth": Int(clientWidth),
                                 "scrollWidth": Int(scrollWidth),
                                 "sidebarWidth": sidebarWidth,
+                                "bodyBg": bodyBg,
+                                "sidebarBg": sidebarBg,
+                                "navFontSize": navFontSize,
+                                "navIconSize": navIconSize,
+                                "navItemsOverflow": navItemsOverflow,
                                 "overflowX": overflowX,
                                 "offendingElements": offendingElements,
                                 "departuresCount": departures,
@@ -328,22 +360,46 @@ final class VisualQACapturer: NSObject, WKNavigationDelegate {
                         return
                     }
 
-                    let desktopSize = NSSize(width: 1024, height: 900)
-                    self.window.setContentSize(desktopSize)
-                    self.webView.frame = NSRect(origin: .zero, size: desktopSize)
+                    let openMobileDrawerAndFocusJS = """
+                    (() => {
+                      const toggle = document.getElementById('mobile-nav-toggle');
+                      const drawer = document.getElementById('mobile-nav-drawer');
+                      if (!toggle || !drawer) return false;
+                      toggle.click();
+                      const chip = drawer.querySelector('[data-nav-item="clientes"]');
+                      if (!chip || drawer.hidden) return false;
+                      chip.focus();
+                      return document.activeElement === chip;
+                    })();
+                    """
 
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                        let checkDesktopFocusJS = """
-                        (() => {
-                          const sidebar = document.getElementById('sidebar-nav');
-                          const active = document.activeElement;
-                          return Boolean(sidebar && active && sidebar.contains(active) && active.getAttribute('data-nav-item') === 'agenda');
-                        })();
-                        """
+                    self.webView.evaluateJavaScript(openMobileDrawerAndFocusJS) { openRes, _ in
+                        let openedDrawer = (openRes as? NSNumber)?.boolValue ?? false
+                        guard openedDrawer else {
+                            completion(false)
+                            return
+                        }
 
-                        self.webView.evaluateJavaScript(checkDesktopFocusJS) { deskResult, _ in
-                            let toDesktopOk = (deskResult as? NSNumber)?.boolValue ?? false
-                            completion(toMobileOk && toDesktopOk)
+                        let desktopSize = NSSize(width: 1024, height: 900)
+                        self.window.setContentSize(desktopSize)
+                        self.webView.frame = NSRect(origin: .zero, size: desktopSize)
+
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                            let checkDesktopFocusJS = """
+                            (() => {
+                              const sidebar = document.getElementById('sidebar-nav');
+                              const drawer = document.getElementById('mobile-nav-drawer');
+                              const toggle = document.getElementById('mobile-nav-toggle');
+                              const active = document.activeElement;
+                              const drawerClosed = Boolean(drawer && drawer.hidden && toggle && toggle.getAttribute('aria-expanded') === 'false');
+                              return Boolean(drawerClosed && sidebar && active && sidebar.contains(active) && active.getAttribute('data-nav-item') === 'agenda');
+                            })();
+                            """
+
+                            self.webView.evaluateJavaScript(checkDesktopFocusJS) { deskResult, _ in
+                                let toDesktopOk = (deskResult as? NSNumber)?.boolValue ?? false
+                                completion(toMobileOk && toDesktopOk)
+                            }
                         }
                     }
                 }
