@@ -29,6 +29,119 @@
   };
 
   var MODULE_ORDER = ['agenda', 'reservas', 'clientes', 'embarcacoes', 'financeiro', 'configuracoes'];
+  var DEMO_SESSION_STORAGE_KEY = 'central_pier_demo_session_v1';
+
+  function isValidDemoEmail(email) {
+    if (typeof email !== 'string') {
+      return false;
+    }
+    var trimmed = email.trim();
+    if (!trimmed || trimmed.length > 254) {
+      return false;
+    }
+    return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed);
+  }
+
+  function validateDemoLogin(email, password) {
+    var rawEmail = typeof email === 'string' ? email.trim() : '';
+    if (!rawEmail) {
+      return {
+        valid: false,
+        field: 'email',
+        message: 'Informe um e-mail válido para entrar.'
+      };
+    }
+    if (!isValidDemoEmail(rawEmail)) {
+      return {
+        valid: false,
+        field: 'email',
+        message: 'Formato de e-mail inválido. Exemplo: operacao@pier.example.'
+      };
+    }
+    var rawPassword = typeof password === 'string' ? password : '';
+    if (!rawPassword.trim()) {
+      return {
+        valid: false,
+        field: 'password',
+        message: 'Informe uma senha não vazia para entrar na demonstração.'
+      };
+    }
+    return {
+      valid: true,
+      email: rawEmail.toLowerCase()
+    };
+  }
+
+  function resolveDemoStorage(storageOverride) {
+    if (storageOverride) {
+      return storageOverride;
+    }
+    try {
+      if (
+        typeof root !== 'undefined' &&
+        root &&
+        root.localStorage &&
+        typeof root.localStorage.getItem === 'function' &&
+        typeof root.localStorage.setItem === 'function' &&
+        typeof root.localStorage.removeItem === 'function'
+      ) {
+        return root.localStorage;
+      }
+    } catch (err) {
+      return null;
+    }
+    return null;
+  }
+
+  function loadDemoSession(storage) {
+    if (!storage || typeof storage.getItem !== 'function') {
+      return null;
+    }
+    try {
+      var raw = storage.getItem(DEMO_SESSION_STORAGE_KEY);
+      if (!raw) {
+        return null;
+      }
+      var parsed = JSON.parse(raw);
+      if (!parsed || parsed.authenticated !== true || !isValidDemoEmail(parsed.email)) {
+        return null;
+      }
+      return {
+        authenticated: true,
+        email: parsed.email.trim().toLowerCase(),
+        mode: 'demo-local'
+      };
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function saveDemoSession(storage, email) {
+    var normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    var session = {
+      authenticated: true,
+      email: normalizedEmail,
+      mode: 'demo-local'
+    };
+    if (storage && typeof storage.setItem === 'function') {
+      try {
+        storage.setItem(DEMO_SESSION_STORAGE_KEY, JSON.stringify(session));
+      } catch (err) {
+        // Ignora indisponibilidade de storage local mantendo sessão em memória
+      }
+    }
+    return session;
+  }
+
+  function clearDemoSession(storage) {
+    if (storage && typeof storage.removeItem === 'function') {
+      try {
+        storage.removeItem(DEMO_SESSION_STORAGE_KEY);
+      } catch (err) {
+        // Ignora indisponibilidade de storage local
+      }
+    }
+  }
 
   function getModuleMeta(moduleKey) {
     return MODULE_META[moduleKey] || MODULE_META.agenda;
@@ -942,7 +1055,39 @@
     container.appendChild(ul);
   }
 
-  function renderConfiguracoesView(doc, container, data) {
+  function createLogoutIcon(doc) {
+    if (!doc || typeof doc.createElementNS !== 'function') {
+      return null;
+    }
+    var svgNS = 'http://www.w3.org/2000/svg';
+    var svg = doc.createElementNS(svgNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '18');
+    svg.setAttribute('height', '18');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+
+    var p1 = doc.createElementNS(svgNS, 'path');
+    p1.setAttribute('d', 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4');
+    var p2 = doc.createElementNS(svgNS, 'polyline');
+    p2.setAttribute('points', '16 17 21 12 16 7');
+    var p3 = doc.createElementNS(svgNS, 'line');
+    p3.setAttribute('x1', '21');
+    p3.setAttribute('y1', '12');
+    p3.setAttribute('x2', '9');
+    p3.setAttribute('y2', '12');
+
+    svg.appendChild(p1);
+    svg.appendChild(p2);
+    svg.appendChild(p3);
+    return svg;
+  }
+
+  function renderConfiguracoesView(doc, container, data, session, onLogout) {
     if (!container) {
       return;
     }
@@ -956,6 +1101,46 @@
         'Parâmetros de demonstração exibidos em modo somente leitura. Nenhuma alteração é salva ou enviada a servidor.'
       )
     );
+
+    var sessionCard = createEl(doc, 'div', 'config-session-card');
+    var sessionInfo = createEl(doc, 'div', 'config-session-card__info');
+    sessionInfo.appendChild(createEl(doc, 'span', 'config-item__label', 'Sessão de demonstração'));
+
+    var emailEl = createEl(
+      doc,
+      'strong',
+      'config-session-card__email',
+      'Conectado como ' + (session && session.email ? session.email : 'operacao@pier.example')
+    );
+    emailEl.id = 'config-session-email';
+    sessionInfo.appendChild(emailEl);
+    sessionInfo.appendChild(
+      createEl(
+        doc,
+        'p',
+        'config-session-card__meta',
+        'Sessão local sem backend · A senha não é armazenada.'
+      )
+    );
+
+    var logoutBtn = createEl(doc, 'button', 'danger-outline-btn');
+    logoutBtn.type = 'button';
+    logoutBtn.id = 'logout-btn';
+    logoutBtn.setAttribute('data-logout-btn', 'true');
+    var logoutIcon = createLogoutIcon(doc);
+    if (logoutIcon) {
+      logoutBtn.appendChild(logoutIcon);
+    }
+    logoutBtn.appendChild(createEl(doc, 'span', null, 'Sair'));
+    if (typeof onLogout === 'function') {
+      logoutBtn.addEventListener('click', function () {
+        onLogout();
+      });
+    }
+
+    sessionCard.appendChild(sessionInfo);
+    sessionCard.appendChild(logoutBtn);
+    container.appendChild(sessionCard);
 
     var grid = createEl(doc, 'div', 'config-grid');
     var entries = [
@@ -976,7 +1161,7 @@
     container.appendChild(grid);
   }
 
-  function initAgendaApp(doc, data) {
+  function initAgendaApp(doc, data, options) {
     if (!doc) {
       return null;
     }
@@ -986,11 +1171,15 @@
       throw new Error(validation.reason);
     }
 
+    var appOptions = options || {};
+    var storage = resolveDemoStorage(appOptions.storage);
     var referenceClock = data.operationalClock || '09:10';
     var nextInitial = selectNextDeparture(data.departures, referenceClock);
     var sortedAll = sortDeparturesByTime(data.departures);
 
     var state = {
+      authenticated: false,
+      sessionEmail: '',
       activeModule: 'agenda',
       query: '',
       resourceType: 'todos',
@@ -1004,6 +1193,16 @@
     var inertBackgroundNodes = [];
 
     var elements = {
+      skipLink: doc.getElementById('skip-link'),
+      loginView: doc.getElementById('login-view'),
+      loginTitle: doc.getElementById('login-title'),
+      loginStatus: doc.getElementById('login-status'),
+      loginForm: doc.getElementById('login-form'),
+      loginEmail: doc.getElementById('login-email'),
+      loginPassword: doc.getElementById('login-password'),
+      loginError: doc.getElementById('login-error'),
+      loginSubmitBtn: doc.getElementById('login-submit-btn'),
+      appShell: doc.getElementById('app-shell'),
       pageTitle: doc.getElementById('page-title'),
       workspaceSearchWrap: doc.getElementById('workspace-search-wrap'),
       environmentBadge: doc.getElementById('environment-badge'),
@@ -1535,6 +1734,10 @@
     if (root && typeof root.addEventListener === 'function') {
       root.addEventListener('resize', function () {
         var nowMobile = isMobileViewport();
+        if (!state.authenticated) {
+          wasMobileViewport = nowMobile;
+          return;
+        }
         var activeEl = doc.activeElement;
         var activeLostToBody = !activeEl || activeEl === doc.body;
 
@@ -1756,18 +1959,217 @@
       });
     }
 
+    var hasLoginGate = Boolean(elements.loginView && elements.appShell);
+
+    function clearLoginFeedback() {
+      if (elements.loginError) {
+        elements.loginError.textContent = '';
+        elements.loginError.hidden = true;
+      }
+      if (elements.loginEmail && typeof elements.loginEmail.removeAttribute === 'function') {
+        elements.loginEmail.removeAttribute('aria-invalid');
+        elements.loginEmail.removeAttribute('aria-describedby');
+      }
+      if (elements.loginPassword && typeof elements.loginPassword.removeAttribute === 'function') {
+        elements.loginPassword.removeAttribute('aria-invalid');
+        elements.loginPassword.removeAttribute('aria-describedby');
+      }
+    }
+
+    function showLoginError(field, message) {
+      if (elements.loginStatus) {
+        elements.loginStatus.textContent = '';
+        elements.loginStatus.hidden = true;
+      }
+      if (elements.loginError) {
+        elements.loginError.textContent = message;
+        elements.loginError.hidden = false;
+      }
+      var targetInput = field === 'password' ? elements.loginPassword : elements.loginEmail;
+      var otherInput = field === 'password' ? elements.loginEmail : elements.loginPassword;
+      if (targetInput) {
+        targetInput.setAttribute('aria-invalid', 'true');
+        targetInput.setAttribute('aria-describedby', 'login-error');
+        if (typeof targetInput.focus === 'function') {
+          targetInput.focus();
+        }
+      }
+      if (otherInput && typeof otherInput.removeAttribute === 'function') {
+        otherInput.removeAttribute('aria-invalid');
+        otherInput.removeAttribute('aria-describedby');
+      }
+    }
+
+    function applyAuthVisibility() {
+      if (!hasLoginGate) {
+        return;
+      }
+      var isAuthed = Boolean(state.authenticated);
+      elements.loginView.hidden = isAuthed;
+      elements.appShell.hidden = !isAuthed;
+      if (elements.skipLink) {
+        elements.skipLink.setAttribute('href', isAuthed ? '#main-content' : '#login-email');
+      }
+    }
+
+    function refreshConfiguracoesView() {
+      var currentSession = state.authenticated
+        ? { authenticated: true, email: state.sessionEmail, mode: 'demo-local' }
+        : null;
+      renderConfiguracoesView(doc, elements.configuracoesContent, data, currentSession, logoutDemoSession);
+    }
+
+    function completeDemoLogin(email, opts) {
+      var loginOpts = opts || {};
+      var saved = saveDemoSession(storage, email);
+      state.authenticated = true;
+      state.sessionEmail = saved.email;
+
+      if (elements.loginPassword) {
+        elements.loginPassword.value = '';
+      }
+      clearLoginFeedback();
+      if (elements.loginStatus) {
+        elements.loginStatus.textContent = '';
+        elements.loginStatus.hidden = true;
+      }
+
+      refreshConfiguracoesView();
+      applyAuthVisibility();
+      setActiveModule('agenda', { announce: false, closeMobileNav: true });
+      render();
+
+      if (elements.navScopeNotice) {
+        elements.navScopeNotice.textContent = 'Sessão de demonstração iniciada. Agenda do dia exibida.';
+      }
+      if (loginOpts.focus !== false && elements.pageTitle && typeof elements.pageTitle.focus === 'function') {
+        elements.pageTitle.focus();
+      }
+    }
+
+    function logoutDemoSession(opts) {
+      var logoutOpts = opts || {};
+      if (isDrawerOpen()) {
+        closeMobileDrawer();
+      }
+      if (elements.mobileNavDrawer && !elements.mobileNavDrawer.hidden) {
+        elements.mobileNavDrawer.hidden = true;
+      }
+      if (elements.mobileNavToggle) {
+        elements.mobileNavToggle.setAttribute('aria-expanded', 'false');
+      }
+
+      clearDemoSession(storage);
+      state.authenticated = false;
+      state.sessionEmail = '';
+      state.activeModule = 'agenda';
+      state.query = '';
+      state.resourceType = 'todos';
+      state.shift = 'todos';
+      state.status = 'todos';
+      state.selectedId = nextInitial ? nextInitial.id : sortedAll[0] ? sortedAll[0].id : null;
+
+      if (elements.searchInput) {
+        elements.searchInput.value = '';
+      }
+      if (elements.selectRecurso) {
+        elements.selectRecurso.value = 'todos';
+      }
+      if (elements.selectStatus) {
+        elements.selectStatus.value = 'todos';
+      }
+      syncButtonGroup(elements.shiftButtons, 'data-shift-filter', 'todos');
+
+      if (elements.loginPassword) {
+        elements.loginPassword.value = '';
+      }
+      clearLoginFeedback();
+      if (elements.loginStatus) {
+        elements.loginStatus.textContent = 'Sessão encerrada. Informe seu e-mail e senha para entrar novamente.';
+        elements.loginStatus.hidden = false;
+      }
+
+      applyAuthVisibility();
+
+      if (logoutOpts.focus !== false) {
+        if (elements.loginEmail && typeof elements.loginEmail.focus === 'function') {
+          elements.loginEmail.focus();
+        } else if (elements.loginTitle && typeof elements.loginTitle.focus === 'function') {
+          elements.loginTitle.focus();
+        }
+      }
+    }
+
+    if (elements.loginForm) {
+      elements.loginForm.addEventListener('submit', function (event) {
+        if (event && typeof event.preventDefault === 'function') {
+          event.preventDefault();
+        }
+        var emailValue = elements.loginEmail ? elements.loginEmail.value : '';
+        var passwordValue = elements.loginPassword ? elements.loginPassword.value : '';
+        var check = validateDemoLogin(emailValue, passwordValue);
+        if (!check.valid) {
+          showLoginError(check.field, check.message);
+          return;
+        }
+        completeDemoLogin(check.email);
+      });
+    }
+
+    if (elements.loginEmail) {
+      elements.loginEmail.addEventListener('input', function () {
+        if (typeof elements.loginEmail.removeAttribute === 'function') {
+          elements.loginEmail.removeAttribute('aria-invalid');
+          elements.loginEmail.removeAttribute('aria-describedby');
+        }
+        if (elements.loginError && !elements.loginError.hidden) {
+          elements.loginError.hidden = true;
+        }
+      });
+    }
+
+    if (elements.loginPassword) {
+      elements.loginPassword.addEventListener('input', function () {
+        if (typeof elements.loginPassword.removeAttribute === 'function') {
+          elements.loginPassword.removeAttribute('aria-invalid');
+          elements.loginPassword.removeAttribute('aria-describedby');
+        }
+        if (elements.loginError && !elements.loginError.hidden) {
+          elements.loginError.hidden = true;
+        }
+      });
+    }
+
     renderReservasView(doc, elements.reservasContent, data.departures, openDepartureInAgenda);
     renderClientesView(doc, elements.clientesContent, data.departures, openDepartureInAgenda);
     renderEmbarcacoesView(doc, elements.embarcacoesContent, data.departures, openDepartureInAgenda);
     renderFinanceiroView(doc, elements.financeiroContent, data.departures);
-    renderConfiguracoesView(doc, elements.configuracoesContent, data);
 
-    setActiveModule('agenda', { announce: false });
-    render();
+    var existingSession = loadDemoSession(storage);
+    if (!hasLoginGate) {
+      state.authenticated = true;
+      state.sessionEmail = existingSession ? existingSession.email : 'operacao@pier.example';
+    } else if (existingSession) {
+      state.authenticated = true;
+      state.sessionEmail = existingSession.email;
+    } else {
+      state.authenticated = false;
+      state.sessionEmail = '';
+    }
+
+    refreshConfiguracoesView();
+    applyAuthVisibility();
+
+    if (state.authenticated) {
+      setActiveModule('agenda', { announce: false });
+      render();
+    }
 
     return {
       getState: function () {
         return {
+          authenticated: state.authenticated,
+          sessionEmail: state.sessionEmail,
           activeModule: state.activeModule,
           query: state.query,
           resourceType: state.resourceType,
@@ -1779,12 +2181,19 @@
       setActiveModule: setActiveModule,
       selectDeparture: selectDeparture,
       resetFilters: resetFilters,
+      logout: logoutDemoSession,
       render: render
     };
   }
 
   var api = {
     MODULE_ORDER: MODULE_ORDER,
+    DEMO_SESSION_STORAGE_KEY: DEMO_SESSION_STORAGE_KEY,
+    isValidDemoEmail: isValidDemoEmail,
+    validateDemoLogin: validateDemoLogin,
+    loadDemoSession: loadDemoSession,
+    saveDemoSession: saveDemoSession,
+    clearDemoSession: clearDemoSession,
     getModuleMeta: getModuleMeta,
     normalizeText: normalizeText,
     parseTimeToMinutes: parseTimeToMinutes,

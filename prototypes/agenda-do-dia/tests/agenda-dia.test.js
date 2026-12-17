@@ -42,7 +42,26 @@
     log('OK - ' + name);
   }
 
-  function createFakeDocument() {
+  function createFakeStorage() {
+    var store = {};
+    return {
+      getItem: function (key) {
+        return Object.prototype.hasOwnProperty.call(store, key) ? store[key] : null;
+      },
+      setItem: function (key, value) {
+        store[key] = String(value);
+      },
+      removeItem: function (key) {
+        delete store[key];
+      },
+      dump: function () {
+        return Object.assign({}, store);
+      }
+    };
+  }
+
+  function createFakeDocument(opts) {
+    var options = opts || {};
     var docRef = {
       activeElement: null,
       listeners: {}
@@ -172,6 +191,14 @@
               this,
               function (n) {
                 return Boolean(n.getAttribute('data-open-departure'));
+              },
+              found
+            );
+          } else if (selector === '[data-logout-btn]') {
+            collectButtons(
+              this,
+              function (n) {
+                return Boolean(n.getAttribute('data-logout-btn'));
               },
               found
             );
@@ -338,6 +365,42 @@
     byId['filters-bar'] = filtersSection;
     byId['timeline-board'] = timelineBoard;
     byId['app-sidebar'] = sidebarEl;
+
+    if (options.withLoginGate) {
+      var skipLink = createFakeElement('a', 'skip-link');
+      skipLink.setAttribute('href', '#main-content');
+      var loginView = createFakeElement('section', 'login-view');
+      var loginTitle = createFakeElement('h1', 'login-title');
+      var loginStatus = createFakeElement('p', 'login-status');
+      loginStatus.hidden = true;
+      var loginForm = createFakeElement('form', 'login-form');
+      var loginEmail = createFakeElement('input', 'login-email');
+      var loginPassword = createFakeElement('input', 'login-password');
+      var loginError = createFakeElement('p', 'login-error');
+      loginError.hidden = true;
+      var loginSubmitBtn = createFakeElement('button', 'login-submit-btn');
+
+      loginForm.appendChild(loginEmail);
+      loginForm.appendChild(loginPassword);
+      loginForm.appendChild(loginError);
+      loginForm.appendChild(loginSubmitBtn);
+      loginView.appendChild(loginTitle);
+      loginView.appendChild(loginStatus);
+      loginView.appendChild(loginForm);
+      bodyEl.appendChild(loginView);
+
+      appShell.hidden = true;
+      byId['skip-link'] = skipLink;
+      byId['login-view'] = loginView;
+      byId['login-title'] = loginTitle;
+      byId['login-status'] = loginStatus;
+      byId['login-form'] = loginForm;
+      byId['login-email'] = loginEmail;
+      byId['login-password'] = loginPassword;
+      byId['login-error'] = loginError;
+      byId['login-submit-btn'] = loginSubmitBtn;
+      byId['app-shell'] = appShell;
+    }
 
     docRef.body = bodyEl;
     docRef.elements = byId;
@@ -742,6 +805,123 @@
       if (prevWidth === undefined) delete globalThis.innerWidth;
       else globalThis.innerWidth = prevWidth;
     }
+  });
+
+  test('validateDemoLogin valida e-mail e senha não vazia sem retornar nem salvar senha', function () {
+    assertEqual(AgendaDia.validateDemoLogin('', 'abc').valid, false, 'Rejeita e-mail vazio');
+    assertEqual(AgendaDia.validateDemoLogin('', 'abc').field, 'email', 'Campo de erro email');
+    assertEqual(AgendaDia.validateDemoLogin('sem-arroba', 'abc').valid, false, 'Rejeita e-mail inválido');
+    assertEqual(AgendaDia.validateDemoLogin('operacao@pier.example', '').valid, false, 'Rejeita senha vazia');
+    assertEqual(AgendaDia.validateDemoLogin('operacao@pier.example', '   ').valid, false, 'Rejeita senha só espaços');
+    assertEqual(AgendaDia.validateDemoLogin('operacao@pier.example', '   ').field, 'password', 'Campo de erro password');
+
+    var ok = AgendaDia.validateDemoLogin('  Operacao@Pier.Example ', 'SenhaDemo123');
+    assertEqual(ok.valid, true, 'Aceita e-mail válido e senha não vazia');
+    assertEqual(ok.email, 'operacao@pier.example', 'Normaliza e-mail');
+    assert(!('password' in ok), 'Resultado de validação nunca expõe senha');
+
+    var storage = createFakeStorage();
+    var saved = AgendaDia.saveDemoSession(storage, ok.email);
+    assertEqual(saved.authenticated, true, 'Sessão marcada como autenticada');
+    assertEqual(saved.email, 'operacao@pier.example', 'Sessão guarda e-mail');
+    var raw = storage.getItem(AgendaDia.DEMO_SESSION_STORAGE_KEY);
+    assert(raw && raw.indexOf('SenhaDemo123') === -1, 'Storage nunca grava a senha');
+    assert(raw.indexOf('password') === -1, 'Storage não tem campo password');
+
+    var loaded = AgendaDia.loadDemoSession(storage);
+    assertEqual(loaded.authenticated, true, 'loadDemoSession restaura sessão válida');
+    assertEqual(loaded.email, 'operacao@pier.example', 'loadDemoSession restaura e-mail');
+
+    AgendaDia.clearDemoSession(storage);
+    assertEqual(AgendaDia.loadDemoSession(storage), null, 'clearDemoSession remove sessão');
+  });
+
+  test('sem sessão abre no login, entra para Agenda e 6 menus, e Sair em Configurações limpa sessão', function () {
+    var storage = createFakeStorage();
+    var doc = createFakeDocument({ withLoginGate: true });
+    var app = AgendaDia.initAgendaApp(doc, MOCK_AGENDA_DATA, { storage: storage });
+
+    // 1. Sem sessão -> primeira tela é login
+    assertEqual(app.getState().authenticated, false, 'Inicia sem sessão');
+    assertEqual(doc.elements['login-view'].hidden, false, 'Tela de login visível');
+    assertEqual(doc.elements['app-shell'].hidden, true, 'App oculto sem sessão');
+    assertEqual(doc.elements['skip-link'].getAttribute('href'), '#login-email', 'Skip link aponta para login');
+
+    // 2. Validação com e-mail inválido
+    doc.elements['login-email'].value = 'invalido';
+    doc.elements['login-password'].value = 'demo123';
+    doc.elements['login-form'].dispatch('submit', { preventDefault: function () {} });
+    assertEqual(app.getState().authenticated, false, 'Continua deslogado com e-mail inválido');
+    assertEqual(doc.elements['login-error'].hidden, false, 'Exibe erro de e-mail');
+    assertEqual(doc.elements['login-email'].getAttribute('aria-invalid'), 'true', 'Marca aria-invalid no e-mail');
+    assertEqual(doc.elements['login-email'].getAttribute('aria-describedby'), 'login-error', 'Liga aria-describedby ao #login-error no e-mail');
+    assertEqual(doc.elements['login-password'].getAttribute('aria-describedby'), null, 'Sem aria-describedby no campo senha');
+    assertEqual(doc.activeElement, doc.elements['login-email'], 'Foca campo e-mail');
+
+    // 3. Validação com senha vazia
+    doc.elements['login-email'].value = 'operacao@pier.example';
+    doc.elements['login-password'].value = '   ';
+    doc.elements['login-form'].dispatch('submit', { preventDefault: function () {} });
+    assertEqual(app.getState().authenticated, false, 'Continua deslogado com senha vazia');
+    assertEqual(doc.elements['login-error'].hidden, false, 'Exibe erro de senha');
+    assertEqual(doc.elements['login-password'].getAttribute('aria-invalid'), 'true', 'Marca aria-invalid na senha');
+    assertEqual(doc.elements['login-password'].getAttribute('aria-describedby'), 'login-error', 'Liga aria-describedby ao #login-error na senha');
+    assertEqual(doc.elements['login-email'].getAttribute('aria-describedby'), null, 'Remove aria-describedby do e-mail');
+    assertEqual(doc.activeElement, doc.elements['login-password'], 'Foca campo senha');
+
+    // Digitar limpa aria-invalid e aria-describedby
+    doc.elements['login-password'].dispatch('input');
+    assertEqual(doc.elements['login-password'].getAttribute('aria-invalid'), null, 'Input limpa aria-invalid na senha');
+    assertEqual(doc.elements['login-password'].getAttribute('aria-describedby'), null, 'Input limpa aria-describedby na senha');
+
+    // 4. Login válido entra na Agenda sem salvar senha
+    doc.elements['login-password'].value = 'SegredoDemo99';
+    doc.elements['login-form'].dispatch('submit', { preventDefault: function () {} });
+    assertEqual(app.getState().authenticated, true, 'Sessão autenticada após login');
+    assertEqual(app.getState().sessionEmail, 'operacao@pier.example', 'E-mail ativo no estado');
+    assertEqual(doc.elements['login-view'].hidden, true, 'Login oculto após entrar');
+    assertEqual(doc.elements['app-shell'].hidden, false, 'App visível após entrar');
+    assertEqual(doc.elements['login-password'].value, '', 'Campo senha limpo após entrar');
+    assertEqual(doc.activeElement, doc.elements['page-title'], 'Foco vai para título da Agenda');
+    assertEqual(doc.elements['skip-link'].getAttribute('href'), '#main-content', 'Skip link aponta para #main-content');
+
+    var storedRaw = storage.getItem(AgendaDia.DEMO_SESSION_STORAGE_KEY);
+    assert(storedRaw && storedRaw.indexOf('operacao@pier.example') !== -1, 'Sessão local salva com e-mail');
+    assert(storedRaw.indexOf('SegredoDemo99') === -1, 'Senha nunca salva no storage');
+    assertEqual(doc.querySelectorAll('button[data-departure-id]').length, 9, 'Agenda renderiza 9 saídas após entrar');
+
+    // 5. Os 6 menus clicáveis continuam funcionando após login
+    for (var m = 0; m < doc.desktopNavButtons.length; m += 1) {
+      doc.desktopNavButtons[m].dispatch('click');
+      var mKey = doc.desktopNavButtons[m].getAttribute('data-nav-item');
+      assertEqual(app.getState().activeModule, mKey, 'Menu clicável funciona após login: ' + mKey);
+    }
+
+    // 6. Em Configurações, botão Sair está presente e limpa a sessão voltando ao login
+    assertEqual(app.getState().activeModule, 'configuracoes', 'Último menu ativou Configurações');
+    var logoutBtns = doc.elements['configuracoes-content'].querySelectorAll('[data-logout-btn]');
+    assertEqual(logoutBtns.length, 1, 'Botão Sair presente dentro de Configurações');
+    assertEqual(logoutBtns[0].id, 'logout-btn', 'ID #logout-btn presente');
+
+    logoutBtns[0].dispatch('click');
+    assertEqual(app.getState().authenticated, false, 'Sessão encerrada ao clicar em Sair');
+    assertEqual(storage.getItem(AgendaDia.DEMO_SESSION_STORAGE_KEY), null, 'Sessão local limpa no storage');
+    assertEqual(doc.elements['login-view'].hidden, false, 'Volta para tela de login');
+    assertEqual(doc.elements['app-shell'].hidden, true, 'App oculto após Sair');
+    assertEqual(doc.elements['login-status'].hidden, false, 'Exibe confirmação de sessão encerrada');
+    assertEqual(doc.activeElement, doc.elements['login-email'], 'Foco retorna ao campo e-mail');
+
+    // 7. Recarregar sem sessão abre no login; com sessão ativa abre direto na Agenda
+    var docReloadOut = createFakeDocument({ withLoginGate: true });
+    var appReloadOut = AgendaDia.initAgendaApp(docReloadOut, MOCK_AGENDA_DATA, { storage: storage });
+    assertEqual(appReloadOut.getState().authenticated, false, 'Recarregar após Sair permanece no login');
+
+    AgendaDia.saveDemoSession(storage, 'guia@pier.example');
+    var docReloadIn = createFakeDocument({ withLoginGate: true });
+    var appReloadIn = AgendaDia.initAgendaApp(docReloadIn, MOCK_AGENDA_DATA, { storage: storage });
+    assertEqual(appReloadIn.getState().authenticated, true, 'Com sessão salva abre autenticado');
+    assertEqual(docReloadIn.elements['login-view'].hidden, true, 'Login oculto quando há sessão');
+    assertEqual(docReloadIn.elements['app-shell'].hidden, false, 'Agenda visível quando há sessão');
   });
 
   log('Resumo JS: ' + passed + ' testes passaram.');

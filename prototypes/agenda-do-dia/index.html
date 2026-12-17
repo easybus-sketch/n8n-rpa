@@ -7,9 +7,80 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <a class="skip-link" href="#main-content">Pular para o conteúdo principal</a>
+  <a class="skip-link" id="skip-link" href="#main-content">Pular para o conteúdo principal</a>
 
-  <div class="app-shell">
+  <!-- Tela de Login de Demonstração (Opção 1) -->
+  <section class="login-screen" id="login-view" aria-labelledby="login-title">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="sidebar-brand__mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="5" r="2.2" />
+            <line x1="12" y1="7.2" x2="12" y2="20" />
+            <path d="M5 13a7 7 0 0 0 14 0" />
+            <line x1="8.5" y1="10.5" x2="15.5" y2="10.5" />
+          </svg>
+        </div>
+        <div class="sidebar-brand__text">
+          <strong class="sidebar-brand__name">Central do Pier</strong>
+          <span class="sidebar-brand__sub">Operação diária</span>
+        </div>
+      </div>
+
+      <header class="login-card__head">
+        <h1 class="login-card__title" id="login-title" tabindex="-1">Entrar na demonstração</h1>
+        <p class="login-card__sub">
+          Acesse a Agenda do dia e os módulos operacionais em modo somente leitura.
+        </p>
+      </header>
+
+      <p class="login-status" id="login-status" role="status" aria-live="polite" hidden></p>
+
+      <form class="login-form" id="login-form" novalidate>
+        <div class="login-field">
+          <label class="login-field__label" for="login-email">E-mail</label>
+          <input
+            id="login-email"
+            type="email"
+            class="login-input"
+            placeholder="operacao@pier.example"
+            autocomplete="username"
+            inputmode="email"
+            required
+          />
+        </div>
+
+        <div class="login-field">
+          <label class="login-field__label" for="login-password">Senha</label>
+          <input
+            id="login-password"
+            type="password"
+            class="login-input"
+            placeholder="Digite qualquer senha de demonstração"
+            autocomplete="off"
+            required
+          />
+        </div>
+
+        <p class="login-error" id="login-error" role="alert" aria-live="assertive" hidden></p>
+
+        <button type="submit" id="login-submit-btn" class="primary-btn login-submit-btn">
+          Entrar
+        </button>
+      </form>
+
+      <div class="login-demo-note" role="note">
+        <p>Sessão local de demonstração, sem backend e sem salvar senha.</p>
+      </div>
+    </div>
+
+    <footer class="login-footer">
+      <span>Central do Pier · Modo consulta somente leitura</span>
+      <span>Dados operacionais 100% fictícios para demonstração.</span>
+    </footer>
+  </section>
+
+  <div class="app-shell" id="app-shell" hidden>
     <!-- Sidebar -->
     <aside class="app-sidebar" id="app-sidebar" aria-label="Navegação operacional">
       <div class="sidebar-top">
