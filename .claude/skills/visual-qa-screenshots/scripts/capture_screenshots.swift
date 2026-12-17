@@ -9,6 +9,9 @@ struct CaptureSpec {
     let minHeight: CGFloat
     let fullPage: Bool
     let testKeyboardFocus: Bool
+    let setupJS: String?
+    let expectedModule: String
+    let expectedMobileNavOpen: Bool
 }
 
 final class VisualQACapturer: NSObject, WKNavigationDelegate {
@@ -38,7 +41,7 @@ final class VisualQACapturer: NSObject, WKNavigationDelegate {
         webView = WKWebView(frame: initialRect, configuration: config)
         webView.navigationDelegate = self
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 25.0) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 90.0) {
             fputs("ERRO: timeout ao aguardar renderização WebKit.\n", stderr)
             exit(1)
         }
@@ -71,8 +74,20 @@ final class VisualQACapturer: NSObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         let spec = specs[currentIndex]
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            self.measureAndCapture(spec: spec)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
+            if let setupJS = spec.setupJS {
+                webView.evaluateJavaScript(setupJS) { _, error in
+                    if let error = error {
+                        fputs("ERRO no setupJS (\(spec.filename)): \(error.localizedDescription)\n", stderr)
+                        self.hasFailure = true
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                        self.measureAndCapture(spec: spec)
+                    }
+                }
+            } else {
+                self.measureAndCapture(spec: spec)
+            }
         }
     }
 
@@ -92,6 +107,10 @@ final class VisualQACapturer: NSObject, WKNavigationDelegate {
           const scrollWidth = Math.max(docEl.scrollWidth, body ? body.scrollWidth : 0);
           const scrollHeight = Math.max(docEl.scrollHeight, body ? body.scrollHeight : 0);
           const departures = document.querySelectorAll('[data-departure-id]').length;
+          const visibleModuleEl = Array.from(document.querySelectorAll('[data-module-view]')).find((el) => !el.hidden);
+          const activeModule = visibleModuleEl ? visibleModuleEl.getAttribute('data-module-view') : '';
+          const mobileDrawer = document.getElementById('mobile-nav-drawer');
+          const mobileNavOpen = Boolean(mobileDrawer && !mobileDrawer.hidden);
           const offendingElements = [];
           const all = document.querySelectorAll('*');
           for (let i = 0; i < all.length; i += 1) {
@@ -120,6 +139,8 @@ final class VisualQACapturer: NSObject, WKNavigationDelegate {
             scrollWidth: scrollWidth,
             scrollHeight: scrollHeight,
             departures: departures,
+            activeModule: activeModule,
+            mobileNavOpen: mobileNavOpen,
             offendingElements: offendingElements
           };
         })();
@@ -139,6 +160,8 @@ final class VisualQACapturer: NSObject, WKNavigationDelegate {
             let scrollWidth = (dict["scrollWidth"] as? NSNumber)?.doubleValue ?? clientWidth
             let scrollHeight = (dict["scrollHeight"] as? NSNumber)?.doubleValue ?? Double(spec.minHeight)
             let departures = (dict["departures"] as? NSNumber)?.intValue ?? 0
+            let activeModule = dict["activeModule"] as? String ?? ""
+            let mobileNavOpen = (dict["mobileNavOpen"] as? NSNumber)?.boolValue ?? false
             let offendingElements = dict["offendingElements"] as? [[String: Any]] ?? []
             let overflowX = scrollWidth > (clientWidth + 1.0) || !offendingElements.isEmpty
 
@@ -150,7 +173,7 @@ final class VisualQACapturer: NSObject, WKNavigationDelegate {
             self.window.setContentSize(fullSize)
             self.webView.frame = NSRect(origin: .zero, size: fullSize)
 
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                 let snapshotConfig = WKSnapshotConfiguration()
                 snapshotConfig.rect = CGRect(origin: .zero, size: fullSize)
                 snapshotConfig.snapshotWidth = NSNumber(value: Double(spec.width))
@@ -182,16 +205,26 @@ final class VisualQACapturer: NSObject, WKNavigationDelegate {
                             fputs("ERRO: overflow horizontal detectado em \(spec.filename) (scrollWidth=\(Int(scrollWidth)) clientWidth=\(Int(clientWidth)) offending=\(offendingElements.count))\n", stderr)
                             self.hasFailure = true
                         }
+                        if activeModule != spec.expectedModule {
+                            fputs("ERRO: módulo ativo inesperado em \(spec.filename) (esperado=\(spec.expectedModule) obtido=\(activeModule))\n", stderr)
+                            self.hasFailure = true
+                        }
+                        if mobileNavOpen != spec.expectedMobileNavOpen {
+                            fputs("ERRO: estado inesperado de mobileNavOpen em \(spec.filename) (esperado=\(spec.expectedMobileNavOpen) obtido=\(mobileNavOpen))\n", stderr)
+                            self.hasFailure = true
+                        }
                         if spec.testKeyboardFocus && !focusPreserved {
                             fputs("ERRO: foco de teclado perdido ao selecionar saída em \(spec.filename)\n", stderr)
                             self.hasFailure = true
                         }
 
-                        print("QA_SCREENSHOT file=\(spec.filename) width=\(Int(spec.width)) height=\(Int(targetHeight)) clientWidth=\(Int(clientWidth)) scrollWidth=\(Int(scrollWidth)) overflowX=\(overflowX) offendingCount=\(offendingElements.count) departures=\(departures) focusPreserved=\(focusPreserved) bytes=\(savedBytes)")
+                        print("QA_SCREENSHOT file=\(spec.filename) module=\(activeModule) mobileNavOpen=\(mobileNavOpen) width=\(Int(spec.width)) height=\(Int(targetHeight)) clientWidth=\(Int(clientWidth)) scrollWidth=\(Int(scrollWidth)) overflowX=\(overflowX) offendingCount=\(offendingElements.count) departures=\(departures) focusPreserved=\(focusPreserved) bytes=\(savedBytes)")
 
                         var entry: [String: Any] = [
                             "label": spec.label,
                             "file": spec.filename,
+                            "activeModule": activeModule,
+                            "mobileNavOpen": mobileNavOpen,
                             "viewportWidth": Int(spec.width),
                             "capturedHeight": Int(targetHeight),
                             "clientWidth": Int(clientWidth),
@@ -260,6 +293,33 @@ final class VisualQACapturer: NSObject, WKNavigationDelegate {
     }
 }
 
+func desktopModuleClickJS(_ moduleKey: String) -> String {
+    return """
+    (() => {
+      const btn = document.querySelector('#sidebar-nav [data-nav-item="\(moduleKey)"]');
+      if (btn) btn.click();
+    })();
+    """
+}
+
+func mobileModuleClickJS(_ moduleKey: String) -> String {
+    return """
+    (() => {
+      const toggle = document.getElementById('mobile-nav-toggle');
+      if (toggle) toggle.click();
+      const btn = document.querySelector('#mobile-nav-drawer [data-nav-item="\(moduleKey)"]');
+      if (btn) btn.click();
+    })();
+    """
+}
+
+let openMobileNavJS = """
+(() => {
+  const toggle = document.getElementById('mobile-nav-toggle');
+  if (toggle) toggle.click();
+})();
+"""
+
 let args = CommandLine.arguments
 guard args.count >= 3 else {
     fputs("Uso: swift capture_screenshots.swift <caminho-index.html> <diretorio-saida>\n", stderr)
@@ -283,7 +343,65 @@ let specs = [
         width: 1440,
         minHeight: 900,
         fullPage: true,
-        testKeyboardFocus: true
+        testKeyboardFocus: true,
+        setupJS: nil,
+        expectedModule: "agenda",
+        expectedMobileNavOpen: false
+    ),
+    CaptureSpec(
+        filename: "desktop-reservas-1440.png",
+        label: "desktop-reservas",
+        width: 1440,
+        minHeight: 900,
+        fullPage: true,
+        testKeyboardFocus: false,
+        setupJS: desktopModuleClickJS("reservas"),
+        expectedModule: "reservas",
+        expectedMobileNavOpen: false
+    ),
+    CaptureSpec(
+        filename: "desktop-clientes-1440.png",
+        label: "desktop-clientes",
+        width: 1440,
+        minHeight: 900,
+        fullPage: true,
+        testKeyboardFocus: false,
+        setupJS: desktopModuleClickJS("clientes"),
+        expectedModule: "clientes",
+        expectedMobileNavOpen: false
+    ),
+    CaptureSpec(
+        filename: "desktop-embarcacoes-1440.png",
+        label: "desktop-embarcacoes",
+        width: 1440,
+        minHeight: 900,
+        fullPage: true,
+        testKeyboardFocus: false,
+        setupJS: desktopModuleClickJS("embarcacoes"),
+        expectedModule: "embarcacoes",
+        expectedMobileNavOpen: false
+    ),
+    CaptureSpec(
+        filename: "desktop-financeiro-1440.png",
+        label: "desktop-financeiro",
+        width: 1440,
+        minHeight: 900,
+        fullPage: true,
+        testKeyboardFocus: false,
+        setupJS: desktopModuleClickJS("financeiro"),
+        expectedModule: "financeiro",
+        expectedMobileNavOpen: false
+    ),
+    CaptureSpec(
+        filename: "desktop-configuracoes-1440.png",
+        label: "desktop-configuracoes",
+        width: 1440,
+        minHeight: 900,
+        fullPage: true,
+        testKeyboardFocus: false,
+        setupJS: desktopModuleClickJS("configuracoes"),
+        expectedModule: "configuracoes",
+        expectedMobileNavOpen: false
     ),
     CaptureSpec(
         filename: "mobile-390.png",
@@ -291,7 +409,76 @@ let specs = [
         width: 390,
         minHeight: 844,
         fullPage: true,
-        testKeyboardFocus: false
+        testKeyboardFocus: false,
+        setupJS: nil,
+        expectedModule: "agenda",
+        expectedMobileNavOpen: false
+    ),
+    CaptureSpec(
+        filename: "mobile-menu-open-390.png",
+        label: "mobile-menu-open",
+        width: 390,
+        minHeight: 844,
+        fullPage: true,
+        testKeyboardFocus: false,
+        setupJS: openMobileNavJS,
+        expectedModule: "agenda",
+        expectedMobileNavOpen: true
+    ),
+    CaptureSpec(
+        filename: "mobile-reservas-390.png",
+        label: "mobile-reservas",
+        width: 390,
+        minHeight: 844,
+        fullPage: true,
+        testKeyboardFocus: false,
+        setupJS: mobileModuleClickJS("reservas"),
+        expectedModule: "reservas",
+        expectedMobileNavOpen: false
+    ),
+    CaptureSpec(
+        filename: "mobile-clientes-390.png",
+        label: "mobile-clientes",
+        width: 390,
+        minHeight: 844,
+        fullPage: true,
+        testKeyboardFocus: false,
+        setupJS: mobileModuleClickJS("clientes"),
+        expectedModule: "clientes",
+        expectedMobileNavOpen: false
+    ),
+    CaptureSpec(
+        filename: "mobile-embarcacoes-390.png",
+        label: "mobile-embarcacoes",
+        width: 390,
+        minHeight: 844,
+        fullPage: true,
+        testKeyboardFocus: false,
+        setupJS: mobileModuleClickJS("embarcacoes"),
+        expectedModule: "embarcacoes",
+        expectedMobileNavOpen: false
+    ),
+    CaptureSpec(
+        filename: "mobile-financeiro-390.png",
+        label: "mobile-financeiro",
+        width: 390,
+        minHeight: 844,
+        fullPage: true,
+        testKeyboardFocus: false,
+        setupJS: mobileModuleClickJS("financeiro"),
+        expectedModule: "financeiro",
+        expectedMobileNavOpen: false
+    ),
+    CaptureSpec(
+        filename: "mobile-configuracoes-390.png",
+        label: "mobile-configuracoes",
+        width: 390,
+        minHeight: 844,
+        fullPage: true,
+        testKeyboardFocus: false,
+        setupJS: mobileModuleClickJS("configuracoes"),
+        expectedModule: "configuracoes",
+        expectedMobileNavOpen: false
     )
 ]
 

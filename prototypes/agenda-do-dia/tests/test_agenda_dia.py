@@ -182,6 +182,12 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
         self.assertIn("grid-template-columns: 244px minmax(0, 1fr);", css, "Sidebar desktop deve estar levemente maior (244px)")
         self.assertIn("font-size: 16px;", css, "Fonte base deve estar levemente aumentada (16px)")
         self.assertIn('width="20" height="20"', html, "Ícones da sidebar devem estar levemente aumentados (20x20)")
+        self.assertIn('id="page-title" tabindex="-1"', html, "Título principal deve aceitar foco programático ao voltar para Agenda")
+        self.assertIn('placeholder="Buscar passeio, cliente ou recurso..."', html, "Placeholder da busca deve ser conciso sem corte")
+        self.assertIsNotNone(
+            re.search(r"\.exception-chip__text\s*\{[^}]*white-space:\s*normal", css, re.DOTALL),
+            ".exception-chip__text deve permitir quebra de linha sem truncar pendências",
+        )
 
         # Alvo de toque >= 44px no botão principal do estado vazio no mobile
         mobile_media_idx = css.find("@media (max-width: 768px)")
@@ -247,12 +253,24 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
         self.assertNotIn("https://", script_text)
 
     def test_verifiable_visual_qa_evidence_and_no_overflow(self):
-        expected_pngs = [
-            SCREENSHOTS_DIR / "desktop-1440.png",
-            SCREENSHOTS_DIR / "mobile-390.png",
+        expected_cases = [
+            ("desktop", "desktop-1440.png", "agenda", False, 1440),
+            ("desktop-reservas", "desktop-reservas-1440.png", "reservas", False, 1440),
+            ("desktop-clientes", "desktop-clientes-1440.png", "clientes", False, 1440),
+            ("desktop-embarcacoes", "desktop-embarcacoes-1440.png", "embarcacoes", False, 1440),
+            ("desktop-financeiro", "desktop-financeiro-1440.png", "financeiro", False, 1440),
+            ("desktop-configuracoes", "desktop-configuracoes-1440.png", "configuracoes", False, 1440),
+            ("mobile", "mobile-390.png", "agenda", False, 390),
+            ("mobile-menu-open", "mobile-menu-open-390.png", "agenda", True, 390),
+            ("mobile-reservas", "mobile-reservas-390.png", "reservas", False, 390),
+            ("mobile-clientes", "mobile-clientes-390.png", "clientes", False, 390),
+            ("mobile-embarcacoes", "mobile-embarcacoes-390.png", "embarcacoes", False, 390),
+            ("mobile-financeiro", "mobile-financeiro-390.png", "financeiro", False, 390),
+            ("mobile-configuracoes", "mobile-configuracoes-390.png", "configuracoes", False, 390),
         ]
         png_signature = b"\x89PNG\r\n\x1a\n"
-        for png_path in expected_pngs:
+        for _, filename, _, _, _ in expected_cases:
+            png_path = SCREENSHOTS_DIR / filename
             self.assertTrue(png_path.is_file(), f"Evidência PNG não encontrada: {png_path}")
             data = png_path.read_bytes()
             self.assertTrue(data.startswith(png_signature), f"Arquivo não é PNG válido: {png_path}")
@@ -264,11 +282,13 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
         self.assertTrue(report.get("allPassed"), f"Relatório de QA visual falhou: {report}")
 
         by_label = {vp["label"]: vp for vp in report.get("viewports", [])}
-        self.assertIn("desktop", by_label)
-        self.assertIn("mobile", by_label)
-
-        for label in ("desktop", "mobile"):
+        for label, filename, expected_module, expected_mobile_nav, expected_width in expected_cases:
+            self.assertIn(label, by_label, f"Estado visual ausente no qa-report.json: {label}")
             vp = by_label[label]
+            self.assertEqual(vp["file"], filename, f"Arquivo inesperado para {label}")
+            self.assertEqual(vp["viewportWidth"], expected_width, f"Viewport inesperado para {label}")
+            self.assertEqual(vp.get("activeModule"), expected_module, f"Módulo ativo inesperado em {label}")
+            self.assertEqual(vp.get("mobileNavOpen"), expected_mobile_nav, f"Estado mobileNavOpen inesperado em {label}")
             self.assertFalse(vp["overflowX"], f"Overflow horizontal detectado em {label}: {vp}")
             self.assertLessEqual(vp["scrollWidth"], vp["clientWidth"], f"scrollWidth > clientWidth em {label}")
             self.assertEqual(vp["offendingElements"], [], f"Elementos extrapolando viewport em {label}: {vp}")

@@ -284,6 +284,11 @@
     var mobileNavButtons = makeChipButtons('data-nav-item', moduleKeys);
     var navButtons = desktopNavButtons.concat(mobileNavButtons);
     var goModuleButtons = [];
+    for (var gm = 1; gm < moduleKeys.length; gm += 1) {
+      var backBtn = createFakeElement('button');
+      backBtn.setAttribute('data-go-module', 'agenda');
+      goModuleButtons.push(backBtn);
+    }
 
     for (var dn = 0; dn < desktopNavButtons.length; dn += 1) {
       byId['sidebar-nav'].appendChild(desktopNavButtons[dn]);
@@ -343,6 +348,7 @@
     docRef.desktopNavButtons = desktopNavButtons;
     docRef.mobileNavButtons = mobileNavButtons;
     docRef.navButtons = navButtons;
+    docRef.goModuleButtons = goModuleButtons;
     docRef.moduleViews = moduleViews;
     docRef.getElementById = function (id) {
       return byId[id] || null;
@@ -456,11 +462,24 @@
     assertEqual(pending.length, 3, 'Deve retornar 3 saídas pendentes');
   });
 
-  test('computeSummary e computeOccupancy calculam resumo compacto operacional e vagas', function () {
+  test('computeSummary e computeOccupancy calculam resumo compacto operacional e vagas com frota única', function () {
     var summary = AgendaDia.computeSummary(MOCK_AGENDA_DATA.departures);
+    var fleet = AgendaDia.buildFleetSummary(MOCK_AGENDA_DATA.departures);
+    var fleetBoats = 0;
+    var fleetVehicles = 0;
+    for (var f = 0; f < fleet.length; f += 1) {
+      if (fleet[f].tipo === 'embarcacao') {
+        fleetBoats += 1;
+      } else if (fleet[f].tipo === 'veiculo') {
+        fleetVehicles += 1;
+      }
+    }
+
     assertEqual(summary.total, 9, 'Total de saídas deve ser 9');
-    assertEqual(summary.embarcacoes, 5, 'Embarcações devem ser 5');
-    assertEqual(summary.veiculos, 4, 'Veículos devem ser 4');
+    assertEqual(summary.embarcacoes, 3, 'Embarcações únicas devem ser 3');
+    assertEqual(summary.veiculos, 3, 'Veículos únicos devem ser 3');
+    assertEqual(summary.embarcacoes, fleetBoats, 'Contagem de embarcações da Agenda deve coincidir com Embarcações');
+    assertEqual(summary.veiculos, fleetVehicles, 'Contagem de veículos da Agenda deve coincidir com Embarcações');
     assertEqual(summary.passageiros, 101, 'Total de passageiros deve ser 101');
     assertEqual(summary.capacidade, 128, 'Capacidade total deve ser 128');
     assertEqual(summary.vagas, 27, 'Vagas livres devem ser 27');
@@ -476,9 +495,10 @@
     var doc = createFakeDocument();
     var app = AgendaDia.initAgendaApp(doc, MOCK_AGENDA_DATA);
 
-    // Verifica resumo compacto
+    // Verifica resumo compacto (incluindo frota única coerente com o módulo Embarcações)
     assertEqual(doc.elements['summary-departures'].textContent, '9 / 9', 'Resumo de saídas incorreto');
     assertEqual(doc.elements['summary-shifts'].textContent, '4 manhã · 3 tarde · 2 noite', 'Resumo de turnos incorreto');
+    assertEqual(doc.elements['summary-fleet'].textContent, '3 emb. · 3 veíc.', 'Resumo de frota deve contar recursos únicos');
     assertEqual(doc.elements['summary-occupancy'].textContent, '101/128 pax', 'Resumo de ocupação incorreto');
     assertEqual(doc.elements['summary-pending'].textContent, '3', 'Resumo de pendências incorreto');
 
@@ -716,12 +736,132 @@
     assertEqual(app.getState().activeModule, 'agenda', 'Abrir na Agenda deve retornar para módulo agenda');
     assertEqual(app.getState().selectedId, 'SAI-005', 'Abrir na Agenda deve selecionar SAI-005');
 
-    // Sumários puros de frota e financeiro demonstrativo
+    // Sumários puros de frota e financeiro demonstrativo + coerência visual
     var fleet = AgendaDia.buildFleetSummary(MOCK_AGENDA_DATA.departures);
     assertEqual(fleet.length, 6, 'Frota deve agregar 6 embarcações/veículos únicos');
+    assertEqual(doc.elements['summary-fleet'].textContent, '3 emb. · 3 veíc.', 'Agenda deve exibir 3 emb. · 3 veíc.');
+    var fleetStrip = doc.elements['embarcacoes-content'].children[0];
+    assertEqual(fleetStrip.children[0].textContent, '6 recursos em operação', 'Embarcações deve exibir 6 recursos');
+    assertEqual(fleetStrip.children[1].textContent, '3 embarcações · 3 veículos', 'Embarcações deve exibir 3 embarcações · 3 veículos');
+
     var finance = AgendaDia.buildFinanceSummary(MOCK_AGENDA_DATA.departures);
+    assertEqual(finance.tarifaEmbarcacao, 180, 'Tarifa demonstrativa de embarcação deve ser 180');
+    assertEqual(finance.tarifaVeiculo, 120, 'Tarifa demonstrativa de veículo deve ser 120');
     assertEqual(finance.items.length, 9, 'Resumo financeiro simulado deve listar 9 itens');
     assertEqual(finance.totalPrevisto, finance.confirmadoTotal + finance.pendenteTotal, 'Totais financeiros simulados devem fechar');
+    var financeBanner = doc.elements['financeiro-content'].children[0];
+    assert(
+      financeBanner.textContent.indexOf('R$ 180,00') !== -1 && financeBanner.textContent.indexOf('R$ 120,00') !== -1,
+      'Aviso do Financeiro deve exibir explicitamente as tarifas demonstrativas (R$ 180,00 e R$ 120,00)'
+    );
+  });
+
+  test('menu mobile suporta setas, Escape e fecha automaticamente ao redimensionar para >= 1024px', function () {
+    var prevWidth = globalThis.innerWidth;
+    var prevAddEventListener = globalThis.addEventListener;
+    var windowListeners = {};
+    globalThis.innerWidth = 390;
+    globalThis.addEventListener = function (type, handler) {
+      windowListeners[type] = windowListeners[type] || [];
+      windowListeners[type].push(handler);
+    };
+    try {
+      var doc = createFakeDocument();
+      AgendaDia.initAgendaApp(doc, MOCK_AGENDA_DATA);
+
+      // Abrir menu mobile e navegar por setas horizontais + Home/End
+      doc.elements['mobile-nav-toggle'].dispatch('click');
+      assertEqual(doc.elements['mobile-nav-drawer'].hidden, false, 'Menu mobile deve abrir');
+      assertEqual(doc.elements['mobile-nav-toggle'].getAttribute('aria-expanded'), 'true', 'aria-expanded deve ser true');
+
+      doc.mobileNavButtons[0].focus();
+      doc.elements['mobile-nav-drawer'].dispatch('keydown', { key: 'ArrowRight', target: doc.mobileNavButtons[0], preventDefault: function () {} });
+      assertEqual(doc.activeElement, doc.mobileNavButtons[1], 'ArrowRight no menu mobile deve ir para Reservas');
+
+      doc.elements['mobile-nav-drawer'].dispatch('keydown', { key: 'End', target: doc.mobileNavButtons[1], preventDefault: function () {} });
+      assertEqual(doc.activeElement, doc.mobileNavButtons[5], 'End no menu mobile deve ir para Configurações');
+
+      doc.elements['mobile-nav-drawer'].dispatch('keydown', { key: 'Home', target: doc.mobileNavButtons[5], preventDefault: function () {} });
+      assertEqual(doc.activeElement, doc.mobileNavButtons[0], 'Home no menu mobile deve voltar para Agenda');
+
+      doc.elements['mobile-nav-drawer'].dispatch('keydown', { key: 'ArrowLeft', target: doc.mobileNavButtons[0], preventDefault: function () {} });
+      assertEqual(doc.activeElement, doc.mobileNavButtons[5], 'ArrowLeft no primeiro item mobile deve circular para o último');
+
+      // Escape fecha o menu mobile, ajusta aria-expanded e devolve foco ao toggle
+      doc.dispatch('keydown', { key: 'Escape' });
+      assertEqual(doc.elements['mobile-nav-drawer'].hidden, true, 'Escape deve fechar o menu mobile');
+      assertEqual(doc.elements['mobile-nav-toggle'].getAttribute('aria-expanded'), 'false', 'Escape deve ajustar aria-expanded="false"');
+      assertEqual(doc.activeElement, doc.elements['mobile-nav-toggle'], 'Escape deve devolver foco ao botão Menus');
+
+      // Reabrir menu mobile e simular resize para desktop (1024px)
+      doc.elements['mobile-nav-toggle'].dispatch('click');
+      assertEqual(doc.elements['mobile-nav-drawer'].hidden, false, 'Menu mobile deve reabrir');
+      assertEqual(doc.elements['mobile-nav-toggle'].getAttribute('aria-expanded'), 'true', 'aria-expanded deve voltar a true');
+
+      globalThis.innerWidth = 1024;
+      var resizeHandlers = windowListeners.resize || [];
+      assert(resizeHandlers.length > 0, 'Handler de resize deve estar registrado');
+      for (var r = 0; r < resizeHandlers.length; r += 1) {
+        resizeHandlers[r]();
+      }
+      assertEqual(doc.elements['mobile-nav-drawer'].hidden, true, 'Resize para >= 1024px deve fechar o menu mobile');
+      assertEqual(doc.elements['mobile-nav-toggle'].getAttribute('aria-expanded'), 'false', 'Resize para >= 1024px deve ajustar aria-expanded="false"');
+    } finally {
+      if (prevWidth === undefined) {
+        delete globalThis.innerWidth;
+      } else {
+        globalThis.innerWidth = prevWidth;
+      }
+      if (prevAddEventListener === undefined) {
+        delete globalThis.addEventListener;
+      } else {
+        globalThis.addEventListener = prevAddEventListener;
+      }
+    }
+  });
+
+  test('Voltar para Agenda foca o título sem abrir busca, e Abrir na Agenda no mobile limpa filtros e abre gaveta', function () {
+    var prevWidth = globalThis.innerWidth;
+    globalThis.innerWidth = 390;
+    try {
+      var doc = createFakeDocument();
+      var app = AgendaDia.initAgendaApp(doc, MOCK_AGENDA_DATA);
+
+      // Ativa filtros na Agenda que ocultam SAI-005 (tarde / embarcação)
+      doc.shiftButtons[1].dispatch('click'); // turno "manha"
+      doc.elements['search-input'].value = 'inexistente';
+      doc.elements['search-input'].dispatch('input', { target: doc.elements['search-input'] });
+      assertEqual(app.getState().shift, 'manha', 'Filtro de turno deve estar ativo');
+      assertEqual(app.getState().query, 'inexistente', 'Filtro de busca deve estar ativo');
+
+      // Muda para Reservas e usa "Voltar para Agenda"
+      doc.desktopNavButtons[1].dispatch('click');
+      assertEqual(app.getState().activeModule, 'reservas', 'Deve estar no módulo Reservas');
+      doc.goModuleButtons[0].dispatch('click');
+      assertEqual(app.getState().activeModule, 'agenda', 'Voltar para Agenda deve reativar módulo Agenda');
+      assertEqual(doc.activeElement, doc.elements['page-title'], 'Voltar para Agenda deve focar o título (#page-title)');
+      assert(doc.activeElement !== doc.elements['search-input'], 'Voltar para Agenda NÃO pode focar a busca (#search-input)');
+
+      // Volta para Reservas e clica em "Abrir na Agenda" para SAI-005 com filtros ainda ativos e viewport mobile
+      doc.desktopNavButtons[1].dispatch('click');
+      var openBtns = doc.elements['reservas-content'].querySelectorAll('[data-open-departure]');
+      openBtns[4].dispatch('click'); // SAI-005
+
+      assertEqual(app.getState().activeModule, 'agenda', 'Abrir na Agenda deve retornar ao módulo Agenda');
+      assertEqual(app.getState().shift, 'todos', 'Abrir na Agenda deve limpar filtro de turno');
+      assertEqual(app.getState().query, '', 'Abrir na Agenda deve limpar busca ativa');
+      assertEqual(doc.elements['search-input'].value, '', 'Input de busca deve ser limpo');
+      assertEqual(app.getState().selectedId, 'SAI-005', 'Abrir na Agenda deve selecionar SAI-005');
+      assertEqual(doc.elements['detail-panel'].classList.contains('is-mobile-open'), true, 'No mobile, Abrir na Agenda deve abrir a gaveta de detalhes');
+      assertEqual(doc.elements['detail-panel'].getAttribute('role'), 'dialog', 'Gaveta aberta pelo atalho deve ter role="dialog"');
+      assertEqual(doc.activeElement, doc.elements['detail-close-btn'], 'Foco deve ir para o botão Fechar na gaveta mobile');
+    } finally {
+      if (prevWidth === undefined) {
+        delete globalThis.innerWidth;
+      } else {
+        globalThis.innerWidth = prevWidth;
+      }
+    }
   });
 
   log('Resumo JS: ' + passed + ' testes passaram.');

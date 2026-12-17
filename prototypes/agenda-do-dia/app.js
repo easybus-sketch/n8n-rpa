@@ -188,6 +188,7 @@
 
   function computeSummary(departures) {
     var list = Array.isArray(departures) ? departures : [];
+    var seenFleet = {};
     var summary = {
       total: list.length,
       embarcacoes: 0,
@@ -202,10 +203,14 @@
 
     for (var i = 0; i < list.length; i += 1) {
       var item = list[i];
-      if (item.recursoTipo === 'embarcacao') {
-        summary.embarcacoes += 1;
-      } else if (item.recursoTipo === 'veiculo') {
-        summary.veiculos += 1;
+      var fleetKey = item.recursoCodigo || item.recursoNome || ('__item_' + i);
+      if (!seenFleet[fleetKey]) {
+        seenFleet[fleetKey] = true;
+        if (item.recursoTipo === 'embarcacao') {
+          summary.embarcacoes += 1;
+        } else if (item.recursoTipo === 'veiculo') {
+          summary.veiculos += 1;
+        }
       }
       var occ = computeOccupancy(item);
       summary.passageiros += occ.passageiros;
@@ -355,6 +360,8 @@
   }
 
   function buildFinanceSummary(departures) {
+    var tarifaEmbarcacao = 180;
+    var tarifaVeiculo = 120;
     var sorted = sortDeparturesByTime(departures);
     var totalPrevisto = 0;
     var confirmadoTotal = 0;
@@ -364,7 +371,7 @@
     for (var i = 0; i < sorted.length; i += 1) {
       var dep = sorted[i];
       var occ = computeOccupancy(dep);
-      var tarifaSimulada = dep.recursoTipo === 'embarcacao' ? 180 : 120;
+      var tarifaSimulada = dep.recursoTipo === 'embarcacao' ? tarifaEmbarcacao : tarifaVeiculo;
       var valorSimulado = occ.passageiros * tarifaSimulada;
       var isPending = dep.status === 'pendente' || Boolean(dep.pendencia && String(dep.pendencia).trim());
       totalPrevisto += valorSimulado;
@@ -386,6 +393,8 @@
     }
 
     return {
+      tarifaEmbarcacao: tarifaEmbarcacao,
+      tarifaVeiculo: tarifaVeiculo,
       totalPrevisto: totalPrevisto,
       confirmadoTotal: confirmadoTotal,
       pendenteTotal: pendenteTotal,
@@ -1035,7 +1044,11 @@
         doc,
         'div',
         'module-notice-banner',
-        'Projeção fictícia em modo somente leitura. Sem gateway de pagamento, faturamento real ou integração bancária.'
+        'Projeção fictícia em modo somente leitura usando tarifa demonstrativa de ' +
+          formatBRL(fin.tarifaEmbarcacao) +
+          '/pax em embarcação e ' +
+          formatBRL(fin.tarifaVeiculo) +
+          '/pax em veículo. Sem gateway de pagamento, faturamento real ou integração bancária.'
       )
     );
 
@@ -1631,8 +1644,16 @@
 
     if (root && typeof root.addEventListener === 'function') {
       root.addEventListener('resize', function () {
-        if (!isMobileViewport() && isDrawerOpen()) {
-          closeMobileDrawer();
+        if (!isMobileViewport()) {
+          if (isDrawerOpen()) {
+            closeMobileDrawer();
+          }
+          if (elements.mobileNavDrawer && !elements.mobileNavDrawer.hidden) {
+            elements.mobileNavDrawer.hidden = true;
+            if (elements.mobileNavToggle) {
+              elements.mobileNavToggle.setAttribute('aria-expanded', 'false');
+            }
+          }
         }
       });
     }
@@ -1777,8 +1798,12 @@
         elements.goModuleButtons[g].addEventListener('click', function (event) {
           var targetModule = event.currentTarget.getAttribute('data-go-module') || 'agenda';
           setActiveModule(targetModule, { closeMobileNav: true });
-          if (targetModule === 'agenda' && elements.searchInput && typeof elements.searchInput.focus === 'function') {
-            elements.searchInput.focus();
+          if (targetModule === 'agenda') {
+            if (elements.pageTitle && typeof elements.pageTitle.focus === 'function') {
+              elements.pageTitle.focus();
+            } else if (elements.navButtons && elements.navButtons[0] && typeof elements.navButtons[0].focus === 'function') {
+              elements.navButtons[0].focus();
+            }
           }
         });
       }
