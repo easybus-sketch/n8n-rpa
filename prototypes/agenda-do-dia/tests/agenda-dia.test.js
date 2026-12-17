@@ -854,6 +854,8 @@
     assertEqual(app.getState().authenticated, false, 'Continua deslogado com e-mail inválido');
     assertEqual(doc.elements['login-error'].hidden, false, 'Exibe erro de e-mail');
     assertEqual(doc.elements['login-email'].getAttribute('aria-invalid'), 'true', 'Marca aria-invalid no e-mail');
+    assertEqual(doc.elements['login-email'].getAttribute('aria-describedby'), 'login-error', 'Liga aria-describedby ao #login-error no e-mail');
+    assertEqual(doc.elements['login-password'].getAttribute('aria-describedby'), null, 'Sem aria-describedby no campo senha');
     assertEqual(doc.activeElement, doc.elements['login-email'], 'Foca campo e-mail');
 
     // 3. Validação com senha vazia
@@ -863,7 +865,14 @@
     assertEqual(app.getState().authenticated, false, 'Continua deslogado com senha vazia');
     assertEqual(doc.elements['login-error'].hidden, false, 'Exibe erro de senha');
     assertEqual(doc.elements['login-password'].getAttribute('aria-invalid'), 'true', 'Marca aria-invalid na senha');
+    assertEqual(doc.elements['login-password'].getAttribute('aria-describedby'), 'login-error', 'Liga aria-describedby ao #login-error na senha');
+    assertEqual(doc.elements['login-email'].getAttribute('aria-describedby'), null, 'Remove aria-describedby do e-mail');
     assertEqual(doc.activeElement, doc.elements['login-password'], 'Foca campo senha');
+
+    // Digitar limpa aria-invalid e aria-describedby
+    doc.elements['login-password'].dispatch('input');
+    assertEqual(doc.elements['login-password'].getAttribute('aria-invalid'), null, 'Input limpa aria-invalid na senha');
+    assertEqual(doc.elements['login-password'].getAttribute('aria-describedby'), null, 'Input limpa aria-describedby na senha');
 
     // 4. Login válido entra na Agenda sem salvar senha
     doc.elements['login-password'].value = 'SegredoDemo99';

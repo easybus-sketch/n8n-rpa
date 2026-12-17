@@ -1658,9 +1658,12 @@ ol {
 }
 
 .login-input:focus {
-  outline: none;
   border-color: var(--primary);
-  box-shadow: 0 0 0 2px var(--secondary-container);
+}
+
+.login-input:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .login-input[aria-invalid="true"] {

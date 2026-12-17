@@ -1968,9 +1968,11 @@
       }
       if (elements.loginEmail && typeof elements.loginEmail.removeAttribute === 'function') {
         elements.loginEmail.removeAttribute('aria-invalid');
+        elements.loginEmail.removeAttribute('aria-describedby');
       }
       if (elements.loginPassword && typeof elements.loginPassword.removeAttribute === 'function') {
         elements.loginPassword.removeAttribute('aria-invalid');
+        elements.loginPassword.removeAttribute('aria-describedby');
       }
     }
 
@@ -1987,12 +1989,14 @@
       var otherInput = field === 'password' ? elements.loginEmail : elements.loginPassword;
       if (targetInput) {
         targetInput.setAttribute('aria-invalid', 'true');
+        targetInput.setAttribute('aria-describedby', 'login-error');
         if (typeof targetInput.focus === 'function') {
           targetInput.focus();
         }
       }
       if (otherInput && typeof otherInput.removeAttribute === 'function') {
         otherInput.removeAttribute('aria-invalid');
+        otherInput.removeAttribute('aria-describedby');
       }
     }
 
@@ -2116,6 +2120,7 @@
       elements.loginEmail.addEventListener('input', function () {
         if (typeof elements.loginEmail.removeAttribute === 'function') {
           elements.loginEmail.removeAttribute('aria-invalid');
+          elements.loginEmail.removeAttribute('aria-describedby');
         }
         if (elements.loginError && !elements.loginError.hidden) {
           elements.loginError.hidden = true;
@@ -2127,6 +2132,7 @@
       elements.loginPassword.addEventListener('input', function () {
         if (typeof elements.loginPassword.removeAttribute === 'function') {
           elements.loginPassword.removeAttribute('aria-invalid');
+          elements.loginPassword.removeAttribute('aria-describedby');
         }
         if (elements.loginError && !elements.loginError.hidden) {
           elements.loginError.hidden = true;

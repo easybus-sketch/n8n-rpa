@@ -176,6 +176,16 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
         self.assertNotIn("action", form_tags[0][1], "Login de demonstração não pode enviar para backend")
         self.assertNotIn("method", form_tags[0][1], "Login de demonstração não pode usar envio HTTP")
 
+        # Campos de login sem atributo name para evitar vazamento via GET se JS não carregar
+        login_inputs = {
+            attrs.get("id"): attrs
+            for t, attrs in parser.tags
+            if t == "input" and attrs.get("id") in {"login-email", "login-password"}
+        }
+        self.assertEqual(set(login_inputs.keys()), {"login-email", "login-password"})
+        for field_id, attrs in login_inputs.items():
+            self.assertNotIn("name", attrs, f"Campo {field_id} não deve ter atributo name")
+
         # Sem funcionalidades fora de escopo (cadastro, recuperação de senha)
         html_lower = html.lower()
         for forbidden in ("criar conta", "cadastr", "esqueci minha senha", "recuperar senha"):
@@ -206,6 +216,9 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
 
         # Acessibilidade e higiene visual
         self.assertIn(":focus-visible", css)
+        self.assertIn(".login-input:focus-visible", css)
+        self.assertIn("outline: 2px solid var(--primary);", css)
+        self.assertNotRegex(css, r"\.login-input:focus\s*\{[^}]*outline:\s*none", "Foco do campo de login não pode remover outline")
         self.assertIn("prefers-reduced-motion: reduce", css)
         self.assertNotIn("linear-gradient", css, "Evitar gradientes chamativos na operação")
         self.assertNotIn("cell-mobile-label", css, "Mobile não deve repetir rótulos de tabela")
