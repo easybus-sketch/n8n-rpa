@@ -87,16 +87,45 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
         self.assertIn("./data/mock-departures.js", parser.scripts)
         self.assertIn("./app.js", parser.scripts)
 
-        # Navegação lateral estreita desktop com os 6 itens obrigatórios
+        # Navegação lateral desktop e mobile com os 6 menus clicáveis obrigatórios
         for nav_label in (
             "Agenda",
             "Reservas",
             "Clientes",
-            "Embarcações/Veículos",
+            "Embarcações",
             "Financeiro",
             "Configurações",
         ):
             self.assertIn(nav_label, html, f"Item de navegação ausente: {nav_label}")
+
+        nav_buttons = [
+            attrs
+            for tag, attrs in parser.tags
+            if tag == "button" and "data-nav-item" in attrs
+        ]
+        self.assertEqual(
+            len(nav_buttons),
+            12,
+            "Os 6 menus devem ser botões clicáveis tanto na sidebar desktop quanto no drawer mobile",
+        )
+        for attrs in nav_buttons:
+            self.assertEqual(attrs.get("type"), "button", "Menu deve ser button type=button")
+            self.assertNotEqual(
+                attrs.get("aria-disabled"),
+                "true",
+                f"Menu {attrs.get('data-nav-item')} deve ser clicável (sem aria-disabled)",
+            )
+
+        module_views = {
+            attrs.get("data-module-view")
+            for _, attrs in parser.tags
+            if "data-module-view" in attrs
+        }
+        self.assertEqual(
+            module_views,
+            {"agenda", "reservas", "clientes", "embarcacoes", "financeiro", "configuracoes"},
+            "Todas as 6 visões de módulo somente leitura devem existir no HTML",
+        )
 
         # Eixo da interface: resumo compacto + próxima saída/exceções + filtros em chips + linha do tempo + detalhes
         required_ids = {
@@ -145,11 +174,14 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
         self.assertIn('aria-live="polite"', html)
         self.assertIn('aria-current="page"', html)
 
-        # Paleta própria e acessibilidade visual no CSS
+        # Paleta própria, sidebar levemente maior, fonte/ícones maiores e acessibilidade visual no CSS
         self.assertIn(":focus-visible", css)
         self.assertIn("prefers-reduced-motion: reduce", css)
         self.assertNotIn("linear-gradient", css, "Evitar gradientes chamativos na operação")
         self.assertNotIn("cell-mobile-label", css, "Mobile não deve repetir rótulos de tabela")
+        self.assertIn("grid-template-columns: 244px minmax(0, 1fr);", css, "Sidebar desktop deve estar levemente maior (244px)")
+        self.assertIn("font-size: 16px;", css, "Fonte base deve estar levemente aumentada (16px)")
+        self.assertIn('width="20" height="20"', html, "Ícones da sidebar devem estar levemente aumentados (20x20)")
 
         # Alvo de toque >= 44px no botão principal do estado vazio no mobile
         mobile_media_idx = css.find("@media (max-width: 768px)")

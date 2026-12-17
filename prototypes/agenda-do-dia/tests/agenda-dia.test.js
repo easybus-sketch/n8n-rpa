@@ -158,6 +158,22 @@
               },
               found
             );
+          } else if (selector === '[data-nav-item]') {
+            collectButtons(
+              this,
+              function (n) {
+                return Boolean(n.getAttribute('data-nav-item'));
+              },
+              found
+            );
+          } else if (selector === '[data-open-departure]') {
+            collectButtons(
+              this,
+              function (n) {
+                return Boolean(n.getAttribute('data-open-departure'));
+              },
+              found
+            );
           } else if (selector.indexOf('button:not([disabled])') !== -1) {
             collectButtons(
               this,
@@ -204,6 +220,8 @@
     }
 
     var byId = {
+      'page-title': createFakeElement('h1', 'page-title'),
+      'workspace-search-wrap': createFakeElement('div', 'workspace-search-wrap'),
       'environment-badge': createFakeElement('span', 'environment-badge'),
       'readonly-badge': createFakeElement('span', 'readonly-badge'),
       'agenda-date-label': createFakeElement('p', 'agenda-date-label'),
@@ -237,7 +255,13 @@
       'detail-backdrop': createFakeElement('div', 'detail-backdrop'),
       'detail-close-btn': createFakeElement('button', 'detail-close-btn'),
       'inspector-body': createFakeElement('div', 'inspector-body'),
+      'sidebar-nav': createFakeElement('nav', 'sidebar-nav'),
       'nav-scope-notice': createFakeElement('p', 'nav-scope-notice'),
+      'reservas-content': createFakeElement('div', 'reservas-content'),
+      'clientes-content': createFakeElement('div', 'clientes-content'),
+      'embarcacoes-content': createFakeElement('div', 'embarcacoes-content'),
+      'financeiro-content': createFakeElement('div', 'financeiro-content'),
+      'configuracoes-content': createFakeElement('div', 'configuracoes-content'),
       'mobile-nav-toggle': createFakeElement('button', 'mobile-nav-toggle'),
       'mobile-nav-drawer': createFakeElement('nav', 'mobile-nav-drawer')
     };
@@ -252,12 +276,30 @@
       return arr;
     }
 
+    var moduleKeys = ['agenda', 'reservas', 'clientes', 'embarcacoes', 'financeiro', 'configuracoes'];
     var shiftButtons = makeChipButtons('data-shift-filter', ['todos', 'manha', 'tarde', 'noite']);
     var resourceButtons = makeChipButtons('data-resource-filter', ['todos', 'embarcacao', 'veiculo']);
     var statusButtons = makeChipButtons('data-status-filter', ['todos', 'em_embarque', 'confirmada', 'pendente', 'em_rota']);
-    var disabledNavButtons = makeChipButtons('data-nav-item', ['reservas', 'clientes', 'frota', 'financeiro', 'configuracoes']);
-    for (var d = 0; d < disabledNavButtons.length; d += 1) {
-      disabledNavButtons[d].setAttribute('aria-disabled', 'true');
+    var desktopNavButtons = makeChipButtons('data-nav-item', moduleKeys);
+    var mobileNavButtons = makeChipButtons('data-nav-item', moduleKeys);
+    var navButtons = desktopNavButtons.concat(mobileNavButtons);
+    var goModuleButtons = [];
+
+    for (var dn = 0; dn < desktopNavButtons.length; dn += 1) {
+      byId['sidebar-nav'].appendChild(desktopNavButtons[dn]);
+    }
+    for (var mn = 0; mn < mobileNavButtons.length; mn += 1) {
+      byId['mobile-nav-drawer'].appendChild(mobileNavButtons[mn]);
+    }
+    byId['mobile-nav-drawer'].hidden = true;
+
+    var moduleViews = [];
+    for (var mv = 0; mv < moduleKeys.length; mv += 1) {
+      var viewEl = createFakeElement(mv === 0 ? 'div' : 'section', 'module-' + moduleKeys[mv]);
+      viewEl.setAttribute('data-module-view', moduleKeys[mv]);
+      viewEl.hidden = mv !== 0;
+      byId['module-' + moduleKeys[mv]] = viewEl;
+      moduleViews.push(viewEl);
     }
 
     var bodyEl = createFakeElement('body', 'body');
@@ -277,9 +319,14 @@
     opsSplit.appendChild(timelineBoard);
     opsSplit.appendChild(byId['detail-backdrop']);
     opsSplit.appendChild(byId['detail-panel']);
-    mainEl.appendChild(filtersSection);
-    mainEl.appendChild(opsSplit);
+    byId['module-agenda'].appendChild(filtersSection);
+    byId['module-agenda'].appendChild(opsSplit);
+    for (var m = 0; m < moduleViews.length; m += 1) {
+      mainEl.appendChild(moduleViews[m]);
+    }
+    workspaceEl.appendChild(byId['mobile-nav-drawer']);
     workspaceEl.appendChild(mainEl);
+    sidebarEl.appendChild(byId['sidebar-nav']);
     appShell.appendChild(sidebarEl);
     appShell.appendChild(workspaceEl);
     bodyEl.appendChild(appShell);
@@ -293,7 +340,10 @@
     docRef.shiftButtons = shiftButtons;
     docRef.resourceButtons = resourceButtons;
     docRef.statusButtons = statusButtons;
-    docRef.disabledNavButtons = disabledNavButtons;
+    docRef.desktopNavButtons = desktopNavButtons;
+    docRef.mobileNavButtons = mobileNavButtons;
+    docRef.navButtons = navButtons;
+    docRef.moduleViews = moduleViews;
     docRef.getElementById = function (id) {
       return byId[id] || null;
     };
@@ -301,7 +351,9 @@
       if (selector === '[data-shift-filter]') return shiftButtons;
       if (selector === '[data-resource-filter]') return resourceButtons;
       if (selector === '[data-status-filter]') return statusButtons;
-      if (selector === '[data-nav-item][aria-disabled="true"]') return disabledNavButtons;
+      if (selector === '[data-nav-item]') return navButtons;
+      if (selector === '[data-module-view]') return moduleViews;
+      if (selector === '[data-go-module]') return goModuleButtons;
       if (selector === 'button[data-departure-id]') {
         return byId['timeline-container'].querySelectorAll('button[data-departure-id]');
       }
@@ -598,6 +650,78 @@
         globalThis.innerWidth = prevWidth;
       }
     }
+  });
+
+  test('6 menus clicáveis alternam módulo ativo, aria-current, teclado (setas/Home/End) e abertura na Agenda', function () {
+    var doc = createFakeDocument();
+    var app = AgendaDia.initAgendaApp(doc, MOCK_AGENDA_DATA);
+
+    assertEqual(app.getState().activeModule, 'agenda', 'Módulo inicial deve ser agenda');
+    assertEqual(doc.desktopNavButtons[0].getAttribute('aria-current'), 'page', 'Agenda deve iniciar com aria-current="page"');
+    assertEqual(doc.elements['module-agenda'].hidden, false, 'Visão Agenda deve iniciar visível');
+    assertEqual(doc.elements['module-reservas'].hidden, true, 'Visão Reservas deve iniciar oculta');
+
+    // Clicar em cada um dos 6 menus desktop atualiza estado ativo, aria-current e visão exibida
+    var expectedTitles = {
+      agenda: 'Agenda do dia',
+      reservas: 'Reservas',
+      clientes: 'Clientes',
+      embarcacoes: 'Embarcações',
+      financeiro: 'Financeiro',
+      configuracoes: 'Configurações'
+    };
+
+    for (var i = 0; i < doc.desktopNavButtons.length; i += 1) {
+      var btn = doc.desktopNavButtons[i];
+      var key = btn.getAttribute('data-nav-item');
+      btn.focus();
+      btn.dispatch('click');
+
+      assertEqual(app.getState().activeModule, key, 'Módulo ativo deve atualizar para ' + key);
+      assertEqual(btn.classList.contains('is-active'), true, 'Menu ' + key + ' deve ficar com classe is-active');
+      assertEqual(btn.getAttribute('aria-current'), 'page', 'Menu ' + key + ' deve receber aria-current="page"');
+      assertEqual(doc.mobileNavButtons[i].classList.contains('is-active'), true, 'Menu mobile ' + key + ' deve sincronizar is-active');
+      assertEqual(doc.mobileNavButtons[i].getAttribute('aria-current'), 'page', 'Menu mobile ' + key + ' deve sincronizar aria-current');
+      assertEqual(doc.elements['module-' + key].hidden, false, 'Visão ' + key + ' deve ficar visível');
+      assertEqual(doc.elements['page-title'].textContent, expectedTitles[key], 'Título deve refletir módulo ' + key);
+      assertEqual(doc.activeElement, btn, 'Foco de teclado deve permanecer no botão de menu desktop ao clicar');
+    }
+
+    // Navegação por teclado no menu desktop (ArrowDown, ArrowUp, Home, End)
+    doc.desktopNavButtons[0].focus();
+    doc.elements['sidebar-nav'].dispatch('keydown', { key: 'ArrowDown', target: doc.desktopNavButtons[0], preventDefault: function () {} });
+    assertEqual(doc.activeElement, doc.desktopNavButtons[1], 'ArrowDown deve mover foco para Reservas');
+
+    doc.elements['sidebar-nav'].dispatch('keydown', { key: 'End', target: doc.desktopNavButtons[1], preventDefault: function () {} });
+    assertEqual(doc.activeElement, doc.desktopNavButtons[5], 'End deve mover foco para Configurações');
+
+    doc.elements['sidebar-nav'].dispatch('keydown', { key: 'Home', target: doc.desktopNavButtons[5], preventDefault: function () {} });
+    assertEqual(doc.activeElement, doc.desktopNavButtons[0], 'Home deve voltar foco para Agenda');
+
+    doc.elements['sidebar-nav'].dispatch('keydown', { key: 'ArrowUp', target: doc.desktopNavButtons[0], preventDefault: function () {} });
+    assertEqual(doc.activeElement, doc.desktopNavButtons[5], 'ArrowUp no primeiro item deve circular para o último');
+
+    // Menu mobile fecha ao selecionar e devolve foco ao toggle
+    doc.elements['mobile-nav-toggle'].dispatch('click');
+    assertEqual(doc.elements['mobile-nav-drawer'].hidden, false, 'Menu mobile deve abrir');
+    doc.mobileNavButtons[1].dispatch('click'); // Reservas
+    assertEqual(app.getState().activeModule, 'reservas', 'Clique mobile deve ativar Reservas');
+    assertEqual(doc.elements['mobile-nav-drawer'].hidden, true, 'Menu mobile deve fechar após escolha');
+    assertEqual(doc.activeElement, doc.elements['mobile-nav-toggle'], 'Foco deve retornar ao botão Menus ao fechar drawer mobile');
+
+    // Botão "Abrir na Agenda" dentro de Reservas retorna para Agenda e seleciona a saída
+    var openBtns = doc.elements['reservas-content'].querySelectorAll('[data-open-departure]');
+    assert(openBtns.length === 9, 'Reservas deve renderizar 9 botões de abertura na Agenda');
+    openBtns[4].dispatch('click'); // SAI-005
+    assertEqual(app.getState().activeModule, 'agenda', 'Abrir na Agenda deve retornar para módulo agenda');
+    assertEqual(app.getState().selectedId, 'SAI-005', 'Abrir na Agenda deve selecionar SAI-005');
+
+    // Sumários puros de frota e financeiro demonstrativo
+    var fleet = AgendaDia.buildFleetSummary(MOCK_AGENDA_DATA.departures);
+    assertEqual(fleet.length, 6, 'Frota deve agregar 6 embarcações/veículos únicos');
+    var finance = AgendaDia.buildFinanceSummary(MOCK_AGENDA_DATA.departures);
+    assertEqual(finance.items.length, 9, 'Resumo financeiro simulado deve listar 9 itens');
+    assertEqual(finance.totalPrevisto, finance.confirmadoTotal + finance.pendenteTotal, 'Totais financeiros simulados devem fechar');
   });
 
   log('Resumo JS: ' + passed + ' testes passaram.');

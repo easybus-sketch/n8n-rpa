@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <a class="skip-link" href="#main-content">Pular para a linha do tempo de saídas</a>
+  <a class="skip-link" href="#main-content">Pular para o conteúdo principal</a>
 
   <div class="env-strip" role="note" aria-label="Aviso de ambiente isolado e modo somente leitura">
     <div class="env-strip__inner">
@@ -25,7 +25,7 @@
     <aside class="app-sidebar" id="app-sidebar" aria-label="Navegação operacional">
       <div class="sidebar-brand">
         <span class="sidebar-brand__mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="5" r="2.2" />
             <line x1="12" y1="7.2" x2="12" y2="20" />
             <path d="M5 13a7 7 0 0 0 14 0" />
@@ -38,86 +38,86 @@
         </div>
       </div>
 
-      <nav class="sidebar-nav" aria-label="Módulos da central">
+      <nav class="sidebar-nav" id="sidebar-nav" aria-label="Módulos da central">
         <ul class="sidebar-nav__list">
           <li>
-            <a class="nav-item is-active" href="#main-content" aria-current="page" data-nav-item="agenda">
+            <button type="button" class="nav-item is-active" aria-current="page" data-nav-item="agenda">
               <span class="nav-item__icon" aria-hidden="true">
-                <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
                   <rect x="3" y="4" width="14" height="13" rx="2" />
                   <line x1="3" y1="8.5" x2="17" y2="8.5" />
                   <line x1="7" y1="2.5" x2="7" y2="5.5" />
                   <line x1="13" y1="2.5" x2="13" y2="5.5" />
                 </svg>
               </span>
-              <span>Agenda</span>
-            </a>
-          </li>
-          <li>
-            <button type="button" class="nav-item nav-item--disabled" aria-disabled="true" data-nav-item="reservas">
-              <span class="nav-item__icon" aria-hidden="true">
-                <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M4 5h12v10H4z" />
-                  <line x1="7" y1="9" x2="13" y2="9" />
-                  <line x1="7" y1="12" x2="11" y2="12" />
-                </svg>
-              </span>
-              <span>Reservas</span>
+              <span class="nav-item__label">Agenda</span>
             </button>
           </li>
           <li>
-            <button type="button" class="nav-item nav-item--disabled" aria-disabled="true" data-nav-item="clientes">
+            <button type="button" class="nav-item" data-nav-item="reservas">
               <span class="nav-item__icon" aria-hidden="true">
-                <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3.5" y="4" width="13" height="12" rx="1.8" />
+                  <line x1="6.8" y1="8.2" x2="13.2" y2="8.2" />
+                  <line x1="6.8" y1="11.8" x2="11.4" y2="11.8" />
+                </svg>
+              </span>
+              <span class="nav-item__label">Reservas</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="nav-item" data-nav-item="clientes">
+              <span class="nav-item__icon" aria-hidden="true">
+                <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
                   <circle cx="8" cy="6.5" r="2.5" />
                   <path d="M3.5 15.5a4.5 4.5 0 0 1 9 0" />
                   <circle cx="14" cy="7.5" r="2" />
                   <path d="M13 15.5a3.5 3.5 0 0 1 3.8-3" />
                 </svg>
               </span>
-              <span>Clientes</span>
+              <span class="nav-item__label">Clientes</span>
             </button>
           </li>
           <li>
-            <button type="button" class="nav-item nav-item--disabled" aria-disabled="true" data-nav-item="frota">
+            <button type="button" class="nav-item" data-nav-item="embarcacoes">
               <span class="nav-item__icon" aria-hidden="true">
-                <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M3 13l1.5-5h11L17 13" />
                   <path d="M2 15.8c1.5.9 3 .9 4.5 0s3-.9 4.5 0 3 .9 4.5 0 2.5-.4 2.5-.4" />
                   <path d="M8 8V5h4v3" />
                 </svg>
               </span>
-              <span>Embarcações/Veículos</span>
+              <span class="nav-item__label">Embarcações</span>
             </button>
           </li>
           <li>
-            <button type="button" class="nav-item nav-item--disabled" aria-disabled="true" data-nav-item="financeiro">
+            <button type="button" class="nav-item" data-nav-item="financeiro">
               <span class="nav-item__icon" aria-hidden="true">
-                <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
                   <rect x="3" y="5" width="14" height="10" rx="2" />
                   <circle cx="10" cy="10" r="2.2" />
                 </svg>
               </span>
-              <span>Financeiro</span>
+              <span class="nav-item__label">Financeiro</span>
             </button>
           </li>
           <li>
-            <button type="button" class="nav-item nav-item--disabled" aria-disabled="true" data-nav-item="configuracoes">
+            <button type="button" class="nav-item" data-nav-item="configuracoes">
               <span class="nav-item__icon" aria-hidden="true">
-                <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
                   <circle cx="10" cy="10" r="2.6" />
                   <path d="M10 3.2v1.6M10 15.2v1.6M3.2 10h1.6M15.2 10h1.6M5.2 5.2l1.1 1.1M13.7 13.7l1.1 1.1M14.8 5.2l-1.1 1.1M6.3 13.7l-1.1 1.1" />
                 </svg>
               </span>
-              <span>Configurações</span>
+              <span class="nav-item__label">Configurações</span>
             </button>
           </li>
         </ul>
       </nav>
 
       <div class="sidebar-footer">
-        <p class="sidebar-footer__title">Escopo ativo</p>
-        <p class="sidebar-footer__desc">Apenas a tela Agenda do dia está disponível neste protótipo de consulta.</p>
+        <p class="sidebar-footer__title">Consulta navegável</p>
+        <p class="sidebar-footer__desc">Todos os 6 módulos exibem dados fictícios em modo somente leitura.</p>
         <p class="sidebar-footer__notice" id="nav-scope-notice" aria-live="polite"></p>
       </div>
     </aside>
@@ -126,7 +126,7 @@
       <header class="workspace-header">
         <div class="workspace-header__left">
           <div class="workspace-header__title-row">
-            <h1 class="page-title">Agenda do dia</h1>
+            <h1 class="page-title" id="page-title">Agenda do dia</h1>
             <span class="clock-chip" id="pier-clock-label">Agora 09:10</span>
             <button
               type="button"
@@ -135,7 +135,7 @@
               aria-expanded="false"
               aria-controls="mobile-nav-drawer"
             >
-              Módulos
+              Menus
             </button>
           </div>
           <div class="workspace-header__subrow">
@@ -145,10 +145,10 @@
           </div>
         </div>
 
-        <div class="workspace-header__search">
+        <div class="workspace-header__search" id="workspace-search-wrap">
           <label class="sr-only" for="search-input">Buscar saída na agenda</label>
           <span class="search-icon" aria-hidden="true">
-            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="9" cy="9" r="5.5" />
               <line x1="13.2" y1="13.2" x2="17" y2="17" />
             </svg>
@@ -165,156 +165,213 @@
 
       <nav class="mobile-nav-drawer" id="mobile-nav-drawer" aria-label="Módulos da central (mobile)" hidden>
         <div class="mobile-nav-drawer__chips">
-          <span class="mobile-nav-chip is-active" aria-current="page">Agenda</span>
-          <span class="mobile-nav-chip" aria-disabled="true">Reservas</span>
-          <span class="mobile-nav-chip" aria-disabled="true">Clientes</span>
-          <span class="mobile-nav-chip" aria-disabled="true">Embarcações/Veículos</span>
-          <span class="mobile-nav-chip" aria-disabled="true">Financeiro</span>
-          <span class="mobile-nav-chip" aria-disabled="true">Configurações</span>
+          <button type="button" class="mobile-nav-chip is-active" aria-current="page" data-nav-item="agenda">Agenda</button>
+          <button type="button" class="mobile-nav-chip" data-nav-item="reservas">Reservas</button>
+          <button type="button" class="mobile-nav-chip" data-nav-item="clientes">Clientes</button>
+          <button type="button" class="mobile-nav-chip" data-nav-item="embarcacoes">Embarcações</button>
+          <button type="button" class="mobile-nav-chip" data-nav-item="financeiro">Financeiro</button>
+          <button type="button" class="mobile-nav-chip" data-nav-item="configuracoes">Configurações</button>
         </div>
-        <p class="mobile-nav-drawer__hint">Somente Agenda está ativa neste protótipo isolado.</p>
+        <p class="mobile-nav-drawer__hint">Selecione um módulo para consultar os dados fictícios em modo somente leitura.</p>
       </nav>
 
       <main id="main-content" class="workspace-main">
-        <section class="ops-summary-bar" aria-label="Resumo compacto operacional">
-          <div class="ops-metric">
-            <span class="ops-metric__label">Saídas</span>
-            <strong class="ops-metric__value" id="summary-departures">0 / 0</strong>
-            <span class="ops-metric__sub" id="summary-shifts">0 manhã · 0 tarde · 0 noite</span>
-          </div>
-          <div class="ops-metric">
-            <span class="ops-metric__label">Frota</span>
-            <strong class="ops-metric__value" id="summary-fleet">0 emb. · 0 veíc.</strong>
-          </div>
-          <div class="ops-metric">
-            <span class="ops-metric__label">Ocupação</span>
-            <strong class="ops-metric__value" id="summary-occupancy">0/0 pax</strong>
-            <span class="ops-metric__sub" id="summary-seats">0% · 0 vagas livres</span>
-          </div>
-          <div class="ops-metric ops-metric--attention" id="summary-pending-box">
-            <span class="ops-metric__label">Pendências</span>
-            <strong class="ops-metric__value" id="summary-pending">0</strong>
-            <span class="ops-metric__sub" id="summary-pending-sub">Sem exceções</span>
-          </div>
-          <div class="ops-summary-bar__live" aria-live="polite" aria-atomic="true">
-            <span class="live-count" id="visible-count-pill">0 saídas exibidas</span>
-          </div>
-        </section>
-
-        <section class="attention-strip" aria-label="Próxima saída e exceções em destaque">
-          <article class="next-callout" id="next-departure-card" aria-labelledby="next-departure-heading">
-            <div class="next-callout__head">
-              <span class="next-callout__kicker" id="next-departure-kicker">Próxima saída</span>
-              <span class="next-callout__eta" id="next-departure-eta">--</span>
+        <div class="module-view" id="module-agenda" data-module-view="agenda">
+          <section class="ops-summary-bar" aria-label="Resumo compacto operacional">
+            <div class="ops-metric">
+              <span class="ops-metric__label">Saídas</span>
+              <strong class="ops-metric__value" id="summary-departures">0 / 0</strong>
+              <span class="ops-metric__sub" id="summary-shifts">0 manhã · 0 tarde · 0 noite</span>
             </div>
-            <div class="next-callout__body">
-              <strong class="next-callout__time" id="next-departure-time">--:--</strong>
-              <div class="next-callout__info">
-                <h2 class="next-callout__title" id="next-departure-heading">Carregando...</h2>
-                <p class="next-callout__meta" id="next-departure-meta">--</p>
-              </div>
-              <button type="button" class="next-callout__btn" id="next-departure-focus-btn" hidden>
-                Ver detalhes
-              </button>
+            <div class="ops-metric">
+              <span class="ops-metric__label">Frota</span>
+              <strong class="ops-metric__value" id="summary-fleet">0 emb. · 0 veíc.</strong>
             </div>
-          </article>
-
-          <article class="exceptions-callout" id="exceptions-card" aria-labelledby="exceptions-heading">
-            <div class="exceptions-callout__head">
-              <h2 class="exceptions-callout__title" id="exceptions-heading">Exceções e pendências</h2>
-              <button type="button" class="exceptions-filter-btn" id="quick-pending-filter-btn" aria-pressed="false">
-                Filtrar pendentes
-              </button>
+            <div class="ops-metric">
+              <span class="ops-metric__label">Ocupação</span>
+              <strong class="ops-metric__value" id="summary-occupancy">0/0 pax</strong>
+              <span class="ops-metric__sub" id="summary-seats">0% · 0 vagas livres</span>
             </div>
-            <ul class="exceptions-list" id="exceptions-list"></ul>
-          </article>
-        </section>
-
-        <section class="filters-bar" aria-label="Filtros da agenda em chips">
-          <div class="chip-group">
-            <span class="chip-group__label" id="shift-filter-label">Turno</span>
-            <div class="chip-row" role="group" aria-labelledby="shift-filter-label">
-              <button type="button" class="filter-chip is-active" data-shift-filter="todos" aria-pressed="true">Todos</button>
-              <button type="button" class="filter-chip" data-shift-filter="manha" aria-pressed="false">Manhã</button>
-              <button type="button" class="filter-chip" data-shift-filter="tarde" aria-pressed="false">Tarde</button>
-              <button type="button" class="filter-chip" data-shift-filter="noite" aria-pressed="false">Noite</button>
+            <div class="ops-metric ops-metric--attention" id="summary-pending-box">
+              <span class="ops-metric__label">Pendências</span>
+              <strong class="ops-metric__value" id="summary-pending">0</strong>
+              <span class="ops-metric__sub" id="summary-pending-sub">Sem exceções</span>
             </div>
-          </div>
-
-          <div class="chip-group">
-            <span class="chip-group__label" id="resource-filter-label">Recurso</span>
-            <div class="chip-row" role="group" aria-labelledby="resource-filter-label">
-              <button type="button" class="filter-chip is-active" data-resource-filter="todos" aria-pressed="true">Todos</button>
-              <button type="button" class="filter-chip" data-resource-filter="embarcacao" aria-pressed="false">Embarcações</button>
-              <button type="button" class="filter-chip" data-resource-filter="veiculo" aria-pressed="false">Veículos</button>
-            </div>
-          </div>
-
-          <div class="chip-group">
-            <span class="chip-group__label" id="status-filter-label">Status</span>
-            <div class="chip-row" role="group" aria-labelledby="status-filter-label">
-              <button type="button" class="filter-chip is-active" data-status-filter="todos" aria-pressed="true">Todos</button>
-              <button type="button" class="filter-chip" data-status-filter="em_embarque" aria-pressed="false">Em embarque</button>
-              <button type="button" class="filter-chip" data-status-filter="confirmada" aria-pressed="false">Confirmada</button>
-              <button type="button" class="filter-chip filter-chip--attention" data-status-filter="pendente" aria-pressed="false">Pendente</button>
-              <button type="button" class="filter-chip" data-status-filter="em_rota" aria-pressed="false">Em rota</button>
-            </div>
-          </div>
-
-          <div class="filters-bar__actions">
-            <button type="button" id="reset-filters-btn" class="reset-btn" hidden>
-              Limpar filtros
-            </button>
-          </div>
-        </section>
-
-        <div class="ops-split">
-          <section class="timeline-board" aria-labelledby="timeline-heading">
-            <div class="timeline-board__head">
-              <div>
-                <h2 id="timeline-heading" class="section-heading">Linha do tempo do dia</h2>
-                <p class="section-sub">Selecione uma saída para consultar o manifesto completo (somente leitura).</p>
-              </div>
-              <span class="timeline-board__clock-note" id="timeline-clock-note">Referência simulada: 09:10</span>
-            </div>
-
-            <div id="timeline-container" class="timeline-container"></div>
-
-            <div id="empty-state" class="empty-state" hidden>
-              <p class="empty-state__title">Nenhuma saída encontrada com os filtros ativos.</p>
-              <p class="empty-state__desc">
-                Ajuste a busca ou limpe os filtros para visualizar toda a programação do dia.
-              </p>
-              <button type="button" id="empty-reset-btn" class="primary-btn">Mostrar todas as saídas</button>
+            <div class="ops-summary-bar__live" aria-live="polite" aria-atomic="true">
+              <span class="live-count" id="visible-count-pill">0 saídas exibidas</span>
             </div>
           </section>
 
-          <div class="detail-backdrop" id="detail-backdrop" hidden></div>
-
-          <aside class="detail-panel" id="detail-panel" aria-labelledby="inspector-heading">
-            <div class="detail-panel__head">
-              <div>
-                <h2 id="inspector-heading" class="detail-panel__title">Detalhes da saída</h2>
-                <span class="detail-panel__tag">Consulta • Somente leitura</span>
+          <section class="attention-strip" aria-label="Próxima saída e exceções em destaque">
+            <article class="next-callout" id="next-departure-card" aria-labelledby="next-departure-heading">
+              <div class="next-callout__head">
+                <span class="next-callout__kicker" id="next-departure-kicker">Próxima saída</span>
+                <span class="next-callout__eta" id="next-departure-eta">--</span>
               </div>
-              <button
-                type="button"
-                class="detail-panel__close"
-                id="detail-close-btn"
-                aria-label="Fechar painel de detalhes"
-              >
-                Fechar
+              <div class="next-callout__body">
+                <strong class="next-callout__time" id="next-departure-time">--:--</strong>
+                <div class="next-callout__info">
+                  <h2 class="next-callout__title" id="next-departure-heading">Carregando...</h2>
+                  <p class="next-callout__meta" id="next-departure-meta">--</p>
+                </div>
+                <button type="button" class="next-callout__btn" id="next-departure-focus-btn" hidden>
+                  Ver detalhes
+                </button>
+              </div>
+            </article>
+
+            <article class="exceptions-callout" id="exceptions-card" aria-labelledby="exceptions-heading">
+              <div class="exceptions-callout__head">
+                <h2 class="exceptions-callout__title" id="exceptions-heading">Exceções e pendências</h2>
+                <button type="button" class="exceptions-filter-btn" id="quick-pending-filter-btn" aria-pressed="false">
+                  Filtrar pendentes
+                </button>
+              </div>
+              <ul class="exceptions-list" id="exceptions-list"></ul>
+            </article>
+          </section>
+
+          <section class="filters-bar" aria-label="Filtros da agenda em chips">
+            <div class="chip-group">
+              <span class="chip-group__label" id="shift-filter-label">Turno</span>
+              <div class="chip-row" role="group" aria-labelledby="shift-filter-label">
+                <button type="button" class="filter-chip is-active" data-shift-filter="todos" aria-pressed="true">Todos</button>
+                <button type="button" class="filter-chip" data-shift-filter="manha" aria-pressed="false">Manhã</button>
+                <button type="button" class="filter-chip" data-shift-filter="tarde" aria-pressed="false">Tarde</button>
+                <button type="button" class="filter-chip" data-shift-filter="noite" aria-pressed="false">Noite</button>
+              </div>
+            </div>
+
+            <div class="chip-group">
+              <span class="chip-group__label" id="resource-filter-label">Recurso</span>
+              <div class="chip-row" role="group" aria-labelledby="resource-filter-label">
+                <button type="button" class="filter-chip is-active" data-resource-filter="todos" aria-pressed="true">Todos</button>
+                <button type="button" class="filter-chip" data-resource-filter="embarcacao" aria-pressed="false">Embarcações</button>
+                <button type="button" class="filter-chip" data-resource-filter="veiculo" aria-pressed="false">Veículos</button>
+              </div>
+            </div>
+
+            <div class="chip-group">
+              <span class="chip-group__label" id="status-filter-label">Status</span>
+              <div class="chip-row" role="group" aria-labelledby="status-filter-label">
+                <button type="button" class="filter-chip is-active" data-status-filter="todos" aria-pressed="true">Todos</button>
+                <button type="button" class="filter-chip" data-status-filter="em_embarque" aria-pressed="false">Em embarque</button>
+                <button type="button" class="filter-chip" data-status-filter="confirmada" aria-pressed="false">Confirmada</button>
+                <button type="button" class="filter-chip filter-chip--attention" data-status-filter="pendente" aria-pressed="false">Pendente</button>
+                <button type="button" class="filter-chip" data-status-filter="em_rota" aria-pressed="false">Em rota</button>
+              </div>
+            </div>
+
+            <div class="filters-bar__actions">
+              <button type="button" id="reset-filters-btn" class="reset-btn" hidden>
+                Limpar filtros
               </button>
             </div>
-            <div id="inspector-body" class="inspector-body">
-              <p class="inspector-empty">Selecione uma saída na linha do tempo para consultar o manifesto.</p>
-            </div>
-          </aside>
+          </section>
+
+          <div class="ops-split">
+            <section class="timeline-board" aria-labelledby="timeline-heading">
+              <div class="timeline-board__head">
+                <div>
+                  <h2 id="timeline-heading" class="section-heading">Linha do tempo limpa</h2>
+                  <p class="section-sub">Selecione uma saída para consultar o manifesto completo (somente leitura).</p>
+                </div>
+                <span class="timeline-board__clock-note" id="timeline-clock-note">Referência simulada: 09:10</span>
+              </div>
+
+              <div id="timeline-container" class="timeline-container"></div>
+
+              <div id="empty-state" class="empty-state" hidden>
+                <p class="empty-state__title">Nenhuma saída encontrada com os filtros ativos.</p>
+                <p class="empty-state__desc">
+                  Ajuste a busca ou limpe os filtros para visualizar toda a programação do dia.
+                </p>
+                <button type="button" id="empty-reset-btn" class="primary-btn">Mostrar todas as saídas</button>
+              </div>
+            </section>
+
+            <div class="detail-backdrop" id="detail-backdrop" hidden></div>
+
+            <aside class="detail-panel" id="detail-panel" aria-labelledby="inspector-heading">
+              <div class="detail-panel__head">
+                <div>
+                  <h2 id="inspector-heading" class="detail-panel__title">Detalhes da saída</h2>
+                  <span class="detail-panel__tag">Consulta • Somente leitura</span>
+                </div>
+                <button
+                  type="button"
+                  class="detail-panel__close"
+                  id="detail-close-btn"
+                  aria-label="Fechar painel de detalhes"
+                >
+                  Fechar
+                </button>
+              </div>
+              <div id="inspector-body" class="inspector-body">
+                <p class="inspector-empty">Selecione uma saída na linha do tempo para consultar o manifesto.</p>
+              </div>
+            </aside>
+          </div>
         </div>
+
+        <section class="module-view module-panel" id="module-reservas" data-module-view="reservas" aria-labelledby="reservas-heading" hidden>
+          <div class="module-panel__head">
+            <div>
+              <h2 id="reservas-heading" class="section-heading">Reservas do dia</h2>
+              <p class="section-sub">Lista cronológica de reservas fictícias vinculadas à operação diária (somente leitura).</p>
+            </div>
+            <button type="button" class="secondary-btn" data-go-module="agenda">Voltar para Agenda</button>
+          </div>
+          <div id="reservas-content" class="module-content"></div>
+        </section>
+
+        <section class="module-view module-panel" id="module-clientes" data-module-view="clientes" aria-labelledby="clientes-heading" hidden>
+          <div class="module-panel__head">
+            <div>
+              <h2 id="clientes-heading" class="section-heading">Clientes e grupos do dia</h2>
+              <p class="section-sub">Resumo de grupos e agências fictícias programadas para hoje, sem dados pessoais reais.</p>
+            </div>
+            <button type="button" class="secondary-btn" data-go-module="agenda">Voltar para Agenda</button>
+          </div>
+          <div id="clientes-content" class="module-content"></div>
+        </section>
+
+        <section class="module-view module-panel" id="module-embarcacoes" data-module-view="embarcacoes" aria-labelledby="embarcacoes-heading" hidden>
+          <div class="module-panel__head">
+            <div>
+              <h2 id="embarcacoes-heading" class="section-heading">Embarcações e veículos alocados</h2>
+              <p class="section-sub">Visão de capacidade, responsáveis e escalas do dia para Embarcações/Veículos (somente leitura).</p>
+            </div>
+            <button type="button" class="secondary-btn" data-go-module="agenda">Voltar para Agenda</button>
+          </div>
+          <div id="embarcacoes-content" class="module-content"></div>
+        </section>
+
+        <section class="module-view module-panel" id="module-financeiro" data-module-view="financeiro" aria-labelledby="financeiro-heading" hidden>
+          <div class="module-panel__head">
+            <div>
+              <h2 id="financeiro-heading" class="section-heading">Resumo financeiro demonstrativo</h2>
+              <p class="section-sub">Projeção operacional fictícia sem cobrança, gateway de pagamento ou integração bancária.</p>
+            </div>
+            <button type="button" class="secondary-btn" data-go-module="agenda">Voltar para Agenda</button>
+          </div>
+          <div id="financeiro-content" class="module-content"></div>
+        </section>
+
+        <section class="module-view module-panel" id="module-configuracoes" data-module-view="configuracoes" aria-labelledby="configuracoes-heading" hidden>
+          <div class="module-panel__head">
+            <div>
+              <h2 id="configuracoes-heading" class="section-heading">Configurações da central</h2>
+              <p class="section-sub">Parâmetros simulados do ambiente isolado em modo somente leitura.</p>
+            </div>
+            <button type="button" class="secondary-btn" data-go-module="agenda">Voltar para Agenda</button>
+          </div>
+          <div id="configuracoes-content" class="module-content"></div>
+        </section>
       </main>
 
       <footer class="workspace-footer">
-        <span>Protótipo isolado — Tarefa <code>turismo-agenda-dia-001</code> • Somente leitura</span>
+        <span>Protótipo isolado — Tarefa <code>turismo-agenda-opcao1-menus-002</code> • Somente leitura</span>
         <span>Todos os dados operacionais exibidos são fictícios para fins de demonstração.</span>
       </footer>
     </div>

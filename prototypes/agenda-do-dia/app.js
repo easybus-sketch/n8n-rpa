@@ -19,6 +19,21 @@
     { key: 'noite', label: 'Noite', windowLabel: '18:00 – 23:59' }
   ];
 
+  var MODULE_META = {
+    agenda: { key: 'agenda', label: 'Agenda', title: 'Agenda do dia' },
+    reservas: { key: 'reservas', label: 'Reservas', title: 'Reservas' },
+    clientes: { key: 'clientes', label: 'Clientes', title: 'Clientes' },
+    embarcacoes: { key: 'embarcacoes', label: 'Embarcações', title: 'Embarcações' },
+    financeiro: { key: 'financeiro', label: 'Financeiro', title: 'Financeiro' },
+    configuracoes: { key: 'configuracoes', label: 'Configurações', title: 'Configurações' }
+  };
+
+  var MODULE_ORDER = ['agenda', 'reservas', 'clientes', 'embarcacoes', 'financeiro', 'configuracoes'];
+
+  function getModuleMeta(moduleKey) {
+    return MODULE_META[moduleKey] || MODULE_META.agenda;
+  }
+
   function normalizeText(value) {
     if (value === null || value === undefined) {
       return '';
@@ -295,6 +310,87 @@
 
   function getStatusMeta(status) {
     return STATUS_META[status] || { label: String(status || 'Indefinido'), className: '', symbol: '•' };
+  }
+
+  function buildFleetSummary(departures) {
+    var sorted = sortDeparturesByTime(departures);
+    var byKey = {};
+    var order = [];
+
+    for (var i = 0; i < sorted.length; i += 1) {
+      var item = sorted[i];
+      var key = item.recursoCodigo || item.recursoNome;
+      if (!byKey[key]) {
+        byKey[key] = {
+          codigo: item.recursoCodigo || '',
+          nome: item.recursoNome,
+          tipo: item.recursoTipo,
+          tipoLabel: item.recursoTipoLabel || (item.recursoTipo === 'embarcacao' ? 'Embarcação' : 'Veículo'),
+          responsavel: item.responsavel,
+          capacidadeUnit: Math.max(0, Number(item.capacidade) || 0),
+          passageirosTotal: 0,
+          capacidadeTotal: 0,
+          saidas: []
+        };
+        order.push(key);
+      }
+      var entry = byKey[key];
+      var occ = computeOccupancy(item);
+      entry.passageirosTotal += occ.passageiros;
+      entry.capacidadeTotal += occ.capacidade;
+      entry.saidas.push(item);
+    }
+
+    var result = [];
+    for (var j = 0; j < order.length; j += 1) {
+      result.push(byKey[order[j]]);
+    }
+    return result;
+  }
+
+  function formatBRL(value) {
+    var num = Math.max(0, Math.round(Number(value) || 0));
+    var str = String(num).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return 'R$ ' + str + ',00';
+  }
+
+  function buildFinanceSummary(departures) {
+    var sorted = sortDeparturesByTime(departures);
+    var totalPrevisto = 0;
+    var confirmadoTotal = 0;
+    var pendenteTotal = 0;
+    var items = [];
+
+    for (var i = 0; i < sorted.length; i += 1) {
+      var dep = sorted[i];
+      var occ = computeOccupancy(dep);
+      var tarifaSimulada = dep.recursoTipo === 'embarcacao' ? 180 : 120;
+      var valorSimulado = occ.passageiros * tarifaSimulada;
+      var isPending = dep.status === 'pendente' || Boolean(dep.pendencia && String(dep.pendencia).trim());
+      totalPrevisto += valorSimulado;
+      if (isPending) {
+        pendenteTotal += valorSimulado;
+      } else {
+        confirmadoTotal += valorSimulado;
+      }
+      items.push({
+        id: dep.id,
+        horario: dep.horario,
+        passeio: dep.passeio,
+        cliente: dep.cliente,
+        passageiros: occ.passageiros,
+        valorSimulado: valorSimulado,
+        situacao: isPending ? 'Aguardando conferência' : 'Previsto confirmado',
+        isPending: isPending
+      });
+    }
+
+    return {
+      totalPrevisto: totalPrevisto,
+      confirmadoTotal: confirmadoTotal,
+      pendenteTotal: pendenteTotal,
+      items: items
+    };
   }
 
   function validateAgendaData(data) {
@@ -751,6 +847,256 @@
     }
   }
 
+  function renderReservasView(doc, container, departures, onOpenDeparture) {
+    if (!container) {
+      return;
+    }
+    clearChildren(container);
+    var sorted = sortDeparturesByTime(departures);
+    var summary = computeSummary(sorted);
+
+    var strip = createEl(doc, 'div', 'module-summary-strip');
+    strip.appendChild(createEl(doc, 'strong', 'ops-metric__value', summary.total + ' reservas no dia'));
+    strip.appendChild(createEl(doc, 'span', 'ops-metric__sub', summary.passageiros + '/' + summary.capacidade + ' passageiros'));
+    strip.appendChild(createEl(doc, 'span', 'ops-metric__sub', summary.pendentes + ' com pendência aberta'));
+    container.appendChild(strip);
+
+    var ul = createEl(doc, 'ul', 'module-list');
+    for (var i = 0; i < sorted.length; i += 1) {
+      var item = sorted[i];
+      var occ = computeOccupancy(item);
+      var li = createEl(doc, 'li', 'module-card');
+
+      var top = createEl(doc, 'div', 'module-card__top');
+      top.appendChild(createEl(doc, 'strong', 'dep-time__value', item.horario));
+      top.appendChild(buildStatusBadge(doc, item.status));
+      li.appendChild(top);
+
+      li.appendChild(createEl(doc, 'h3', 'module-card__title', item.passeio));
+      li.appendChild(createEl(doc, 'p', 'module-card__meta', item.cliente + ' • ' + item.id));
+      li.appendChild(
+        createEl(
+          doc,
+          'p',
+          'module-card__meta',
+          item.recursoNome + ' · ' + occ.passageiros + '/' + occ.capacidade + ' pax (' + formatVacanciesText(occ) + ')'
+        )
+      );
+
+      var foot = createEl(doc, 'div', 'module-card__foot');
+      foot.appendChild(createEl(doc, 'span', 'ops-metric__sub', item.pontoEncontro));
+      var openBtn = createEl(doc, 'button', 'link-action-btn', 'Abrir na Agenda');
+      openBtn.setAttribute('type', 'button');
+      openBtn.setAttribute('data-open-departure', item.id);
+      (function (depId) {
+        openBtn.addEventListener('click', function () {
+          if (typeof onOpenDeparture === 'function') {
+            onOpenDeparture(depId);
+          }
+        });
+      })(item.id);
+      foot.appendChild(openBtn);
+      li.appendChild(foot);
+      ul.appendChild(li);
+    }
+    container.appendChild(ul);
+  }
+
+  function renderClientesView(doc, container, departures, onOpenDeparture) {
+    if (!container) {
+      return;
+    }
+    clearChildren(container);
+    var sorted = sortDeparturesByTime(departures);
+    var summary = computeSummary(sorted);
+
+    var strip = createEl(doc, 'div', 'module-summary-strip');
+    strip.appendChild(createEl(doc, 'strong', 'ops-metric__value', sorted.length + ' grupos e agências'));
+    strip.appendChild(createEl(doc, 'span', 'ops-metric__sub', summary.passageiros + ' passageiros previstos'));
+    strip.appendChild(createEl(doc, 'span', 'ops-metric__sub', 'Dados 100% fictícios • Sem contato real'));
+    container.appendChild(strip);
+
+    var ul = createEl(doc, 'ul', 'module-list');
+    for (var i = 0; i < sorted.length; i += 1) {
+      var item = sorted[i];
+      var occ = computeOccupancy(item);
+      var li = createEl(doc, 'li', 'module-card');
+
+      var top = createEl(doc, 'div', 'module-card__top');
+      top.appendChild(createEl(doc, 'h3', 'module-card__title', item.cliente));
+      top.appendChild(buildStatusBadge(doc, item.status));
+      li.appendChild(top);
+
+      li.appendChild(createEl(doc, 'p', 'module-card__meta', item.horario + ' • ' + item.passeio));
+      li.appendChild(createEl(doc, 'p', 'module-card__meta', occ.passageiros + ' passageiros • Ponto: ' + item.pontoEncontro));
+      li.appendChild(createEl(doc, 'p', 'module-card__meta', 'Responsável: ' + item.responsavel));
+
+      var foot = createEl(doc, 'div', 'module-card__foot');
+      foot.appendChild(createEl(doc, 'span', 'ops-metric__sub', item.id));
+      var openBtn = createEl(doc, 'button', 'link-action-btn', 'Ver na Agenda');
+      openBtn.setAttribute('type', 'button');
+      openBtn.setAttribute('data-open-departure', item.id);
+      (function (depId) {
+        openBtn.addEventListener('click', function () {
+          if (typeof onOpenDeparture === 'function') {
+            onOpenDeparture(depId);
+          }
+        });
+      })(item.id);
+      foot.appendChild(openBtn);
+      li.appendChild(foot);
+      ul.appendChild(li);
+    }
+    container.appendChild(ul);
+  }
+
+  function renderEmbarcacoesView(doc, container, departures, onOpenDeparture) {
+    if (!container) {
+      return;
+    }
+    clearChildren(container);
+    var fleet = buildFleetSummary(departures);
+    var boats = 0;
+    var vehicles = 0;
+    for (var f = 0; f < fleet.length; f += 1) {
+      if (fleet[f].tipo === 'embarcacao') {
+        boats += 1;
+      } else {
+        vehicles += 1;
+      }
+    }
+
+    var strip = createEl(doc, 'div', 'module-summary-strip');
+    strip.appendChild(createEl(doc, 'strong', 'ops-metric__value', fleet.length + ' recursos em operação'));
+    strip.appendChild(createEl(doc, 'span', 'ops-metric__sub', boats + ' embarcações · ' + vehicles + ' veículos'));
+    container.appendChild(strip);
+
+    var ul = createEl(doc, 'ul', 'module-list');
+    for (var i = 0; i < fleet.length; i += 1) {
+      var entry = fleet[i];
+      var pct = entry.capacidadeTotal > 0 ? Math.min(100, Math.round((entry.passageirosTotal / entry.capacidadeTotal) * 100)) : 0;
+      var li = createEl(doc, 'li', 'module-card');
+
+      var top = createEl(doc, 'div', 'module-card__top');
+      top.appendChild(
+        createEl(
+          doc,
+          'span',
+          'resource-tag resource-tag--' + (entry.tipo === 'embarcacao' ? 'embarcacao' : 'veiculo'),
+          entry.tipoLabel
+        )
+      );
+      top.appendChild(createEl(doc, 'span', 'dep-resource__code', entry.codigo));
+      li.appendChild(top);
+
+      li.appendChild(createEl(doc, 'h3', 'module-card__title', entry.nome));
+      li.appendChild(createEl(doc, 'p', 'module-card__meta', 'Responsável: ' + entry.responsavel));
+      li.appendChild(
+        createEl(
+          doc,
+          'p',
+          'module-card__meta',
+          'Capacidade unitária: ' + entry.capacidadeUnit + ' pax • Ocupação no dia: ' + entry.passageirosTotal + '/' + entry.capacidadeTotal + ' pax (' + pct + '%)'
+        )
+      );
+
+      var times = [];
+      for (var s = 0; s < entry.saidas.length; s += 1) {
+        times.push(entry.saidas[s].horario);
+      }
+      var foot = createEl(doc, 'div', 'module-card__foot');
+      foot.appendChild(createEl(doc, 'span', 'ops-metric__sub', 'Escalas: ' + times.join(' · ')));
+      var openBtn = createEl(doc, 'button', 'link-action-btn', 'Ver primeira saída');
+      openBtn.setAttribute('type', 'button');
+      openBtn.setAttribute('data-open-departure', entry.saidas[0].id);
+      (function (depId) {
+        openBtn.addEventListener('click', function () {
+          if (typeof onOpenDeparture === 'function') {
+            onOpenDeparture(depId);
+          }
+        });
+      })(entry.saidas[0].id);
+      foot.appendChild(openBtn);
+      li.appendChild(foot);
+      ul.appendChild(li);
+    }
+    container.appendChild(ul);
+  }
+
+  function renderFinanceiroView(doc, container, departures) {
+    if (!container) {
+      return;
+    }
+    clearChildren(container);
+    var fin = buildFinanceSummary(departures);
+
+    container.appendChild(
+      createEl(
+        doc,
+        'div',
+        'module-notice-banner',
+        'Projeção fictícia em modo somente leitura. Sem gateway de pagamento, faturamento real ou integração bancária.'
+      )
+    );
+
+    var strip = createEl(doc, 'div', 'module-summary-strip');
+    strip.appendChild(createEl(doc, 'strong', 'ops-metric__value', 'Previsto simulado: ' + formatBRL(fin.totalPrevisto)));
+    strip.appendChild(createEl(doc, 'span', 'ops-metric__sub', 'Confirmado: ' + formatBRL(fin.confirmadoTotal)));
+    strip.appendChild(createEl(doc, 'span', 'ops-metric__sub', 'Em conferência: ' + formatBRL(fin.pendenteTotal)));
+    container.appendChild(strip);
+
+    var ul = createEl(doc, 'ul', 'module-list');
+    for (var i = 0; i < fin.items.length; i += 1) {
+      var row = fin.items[i];
+      var li = createEl(doc, 'li', 'module-card');
+
+      var top = createEl(doc, 'div', 'module-card__top');
+      top.appendChild(createEl(doc, 'strong', 'ops-metric__value', formatBRL(row.valorSimulado)));
+      top.appendChild(buildStatusBadge(doc, row.isPending ? 'pendente' : 'confirmada'));
+      li.appendChild(top);
+
+      li.appendChild(createEl(doc, 'h3', 'module-card__title', row.horario + ' — ' + row.passeio));
+      li.appendChild(createEl(doc, 'p', 'module-card__meta', row.cliente + ' • ' + row.passageiros + ' pax'));
+      li.appendChild(createEl(doc, 'p', 'module-card__meta', 'Situação demonstrativa: ' + row.situacao));
+      ul.appendChild(li);
+    }
+    container.appendChild(ul);
+  }
+
+  function renderConfiguracoesView(doc, container, data) {
+    if (!container) {
+      return;
+    }
+    clearChildren(container);
+
+    container.appendChild(
+      createEl(
+        doc,
+        'div',
+        'module-notice-banner',
+        'Parâmetros de demonstração exibidos em modo somente leitura. Nenhuma alteração é salva ou enviada a servidor.'
+      )
+    );
+
+    var grid = createEl(doc, 'div', 'config-grid');
+    var entries = [
+      { label: 'Central operacional', value: data.pierName || 'Píer Central & Base Terrestre' },
+      { label: 'Data de referência', value: data.referenceDateLabel || data.referenceDate || '16/12/2026' },
+      { label: 'Horário simulado', value: data.operationalClock || '09:10' },
+      { label: 'Condição do píer', value: data.pierConditionLabel || 'Maré calma • Operação ativa' },
+      { label: 'Turnos ativos', value: 'Manhã (06:00–11:59) · Tarde (12:00–17:59) · Noite (18:00–23:59)' },
+      { label: 'Modo do ambiente', value: 'Protótipo isolado • Somente leitura • Dados fictícios' }
+    ];
+
+    for (var i = 0; i < entries.length; i += 1) {
+      var card = createEl(doc, 'div', 'config-item');
+      card.appendChild(createEl(doc, 'span', 'config-item__label', entries[i].label));
+      card.appendChild(createEl(doc, 'strong', 'config-item__value', entries[i].value));
+      grid.appendChild(card);
+    }
+    container.appendChild(grid);
+  }
+
   function initAgendaApp(doc, data) {
     if (!doc) {
       return null;
@@ -766,6 +1112,7 @@
     var sortedAll = sortDeparturesByTime(data.departures);
 
     var state = {
+      activeModule: 'agenda',
       query: '',
       resourceType: 'todos',
       shift: 'todos',
@@ -778,6 +1125,8 @@
     var inertBackgroundNodes = [];
 
     var elements = {
+      pageTitle: doc.getElementById('page-title'),
+      workspaceSearchWrap: doc.getElementById('workspace-search-wrap'),
       environmentBadge: doc.getElementById('environment-badge'),
       readonlyBadge: doc.getElementById('readonly-badge'),
       dateLabel: doc.getElementById('agenda-date-label'),
@@ -815,7 +1164,15 @@
       detailCloseBtn: doc.getElementById('detail-close-btn'),
       inspectorBody: doc.getElementById('inspector-body'),
       navScopeNotice: doc.getElementById('nav-scope-notice'),
-      disabledNavButtons: doc.querySelectorAll('[data-nav-item][aria-disabled="true"]'),
+      sidebarNav: doc.getElementById('sidebar-nav'),
+      navButtons: doc.querySelectorAll('[data-nav-item]'),
+      moduleViews: doc.querySelectorAll('[data-module-view]'),
+      goModuleButtons: doc.querySelectorAll('[data-go-module]'),
+      reservasContent: doc.getElementById('reservas-content'),
+      clientesContent: doc.getElementById('clientes-content'),
+      embarcacoesContent: doc.getElementById('embarcacoes-content'),
+      financeiroContent: doc.getElementById('financeiro-content'),
+      configuracoesContent: doc.getElementById('configuracoes-content'),
       mobileNavToggle: doc.getElementById('mobile-nav-toggle'),
       mobileNavDrawer: doc.getElementById('mobile-nav-drawer')
     };
@@ -1221,7 +1578,19 @@
           return;
         }
         if (event.key === 'Escape') {
-          closeMobileDrawer();
+          if (isDrawerOpen()) {
+            closeMobileDrawer();
+            return;
+          }
+          if (elements.mobileNavDrawer && !elements.mobileNavDrawer.hidden) {
+            elements.mobileNavDrawer.hidden = true;
+            if (elements.mobileNavToggle) {
+              elements.mobileNavToggle.setAttribute('aria-expanded', 'false');
+              if (typeof elements.mobileNavToggle.focus === 'function') {
+                elements.mobileNavToggle.focus();
+              }
+            }
+          }
           return;
         }
         if (event.key === 'Tab' && isDrawerOpen()) {
@@ -1268,14 +1637,155 @@
       });
     }
 
-    for (var n = 0; n < elements.disabledNavButtons.length; n += 1) {
-      elements.disabledNavButtons[n].addEventListener('click', function (event) {
-        var label = event.currentTarget.textContent ? event.currentTarget.textContent.trim() : 'Este módulo';
-        if (elements.navScopeNotice) {
-          elements.navScopeNotice.textContent = label + ' está fora do escopo deste protótipo isolado.';
+    function setActiveModule(moduleKey, opts) {
+      var options = opts || {};
+      var meta = getModuleMeta(moduleKey);
+      state.activeModule = meta.key;
+
+      if (isDrawerOpen()) {
+        closeMobileDrawer();
+      }
+
+      if (elements.navButtons) {
+        for (var i = 0; i < elements.navButtons.length; i += 1) {
+          var navBtn = elements.navButtons[i];
+          var isCurrent = navBtn.getAttribute('data-nav-item') === meta.key;
+          navBtn.classList.toggle('is-active', isCurrent);
+          if (isCurrent) {
+            navBtn.setAttribute('aria-current', 'page');
+          } else if (typeof navBtn.removeAttribute === 'function') {
+            navBtn.removeAttribute('aria-current');
+          }
+        }
+      }
+
+      if (elements.moduleViews) {
+        for (var v = 0; v < elements.moduleViews.length; v += 1) {
+          var view = elements.moduleViews[v];
+          var isTargetView = view.getAttribute('data-module-view') === meta.key;
+          view.hidden = !isTargetView;
+        }
+      }
+
+      if (elements.pageTitle) {
+        elements.pageTitle.textContent = meta.title;
+      }
+      if (elements.workspaceSearchWrap) {
+        elements.workspaceSearchWrap.hidden = meta.key !== 'agenda';
+      }
+      if (elements.navScopeNotice && options.announce !== false) {
+        elements.navScopeNotice.textContent = 'Módulo ' + meta.label + ' exibido (somente leitura).';
+      }
+
+      if (options.closeMobileNav && elements.mobileNavDrawer && !elements.mobileNavDrawer.hidden) {
+        elements.mobileNavDrawer.hidden = true;
+        if (elements.mobileNavToggle) {
+          elements.mobileNavToggle.setAttribute('aria-expanded', 'false');
+          if (typeof elements.mobileNavToggle.focus === 'function') {
+            elements.mobileNavToggle.focus();
+          }
+        }
+      }
+    }
+
+    function openDepartureInAgenda(departureId) {
+      if (hasActiveFilters()) {
+        state.query = '';
+        state.resourceType = 'todos';
+        state.shift = 'todos';
+        state.status = 'todos';
+        if (elements.searchInput) {
+          elements.searchInput.value = '';
+        }
+        syncButtonGroup(elements.shiftButtons, 'data-shift-filter', 'todos');
+        syncButtonGroup(elements.resourceButtons, 'data-resource-filter', 'todos');
+        syncButtonGroup(elements.statusButtons, 'data-status-filter', 'todos');
+      }
+      setActiveModule('agenda', { closeMobileNav: true });
+      state.selectedId = departureId;
+      render();
+      selectDeparture(departureId, { openDrawer: true, focusDepartureCard: !isMobileViewport() });
+    }
+
+    function bindNavKeyboard(navContainer, isHorizontal) {
+      if (!navContainer || typeof navContainer.addEventListener !== 'function') {
+        return;
+      }
+      navContainer.addEventListener('keydown', function (event) {
+        if (!event) {
+          return;
+        }
+        var nextKey = isHorizontal ? 'ArrowRight' : 'ArrowDown';
+        var prevKey = isHorizontal ? 'ArrowLeft' : 'ArrowUp';
+        var keys = [nextKey, prevKey, 'Home', 'End'];
+        if (keys.indexOf(event.key) === -1) {
+          return;
+        }
+        var items =
+          typeof navContainer.querySelectorAll === 'function'
+            ? navContainer.querySelectorAll('[data-nav-item]')
+            : [];
+        if (!items || items.length === 0) {
+          return;
+        }
+        var activeIdx = -1;
+        for (var i = 0; i < items.length; i += 1) {
+          if (items[i] === doc.activeElement || items[i] === event.target) {
+            activeIdx = i;
+            break;
+          }
+        }
+        if (activeIdx === -1) {
+          return;
+        }
+        if (typeof event.preventDefault === 'function') {
+          event.preventDefault();
+        }
+        var targetIdx = activeIdx;
+        if (event.key === nextKey) {
+          targetIdx = (activeIdx + 1) % items.length;
+        } else if (event.key === prevKey) {
+          targetIdx = (activeIdx - 1 + items.length) % items.length;
+        } else if (event.key === 'Home') {
+          targetIdx = 0;
+        } else if (event.key === 'End') {
+          targetIdx = items.length - 1;
+        }
+        if (items[targetIdx] && typeof items[targetIdx].focus === 'function') {
+          items[targetIdx].focus();
         }
       });
     }
+
+    if (elements.navButtons) {
+      for (var n = 0; n < elements.navButtons.length; n += 1) {
+        elements.navButtons[n].addEventListener('click', function (event) {
+          var targetBtn = event.currentTarget;
+          var moduleKey = targetBtn.getAttribute('data-nav-item') || 'agenda';
+          var fromMobileDrawer = Boolean(
+            elements.mobileNavDrawer &&
+              typeof elements.mobileNavDrawer.contains === 'function' &&
+              elements.mobileNavDrawer.contains(targetBtn)
+          );
+          setActiveModule(moduleKey, { closeMobileNav: fromMobileDrawer });
+        });
+      }
+    }
+
+    if (elements.goModuleButtons) {
+      for (var g = 0; g < elements.goModuleButtons.length; g += 1) {
+        elements.goModuleButtons[g].addEventListener('click', function (event) {
+          var targetModule = event.currentTarget.getAttribute('data-go-module') || 'agenda';
+          setActiveModule(targetModule, { closeMobileNav: true });
+          if (targetModule === 'agenda' && elements.searchInput && typeof elements.searchInput.focus === 'function') {
+            elements.searchInput.focus();
+          }
+        });
+      }
+    }
+
+    bindNavKeyboard(elements.sidebarNav, false);
+    bindNavKeyboard(elements.mobileNavDrawer, true);
 
     if (elements.mobileNavToggle && elements.mobileNavDrawer) {
       elements.mobileNavToggle.addEventListener('click', function () {
@@ -1285,11 +1795,19 @@
       });
     }
 
+    renderReservasView(doc, elements.reservasContent, data.departures, openDepartureInAgenda);
+    renderClientesView(doc, elements.clientesContent, data.departures, openDepartureInAgenda);
+    renderEmbarcacoesView(doc, elements.embarcacoesContent, data.departures, openDepartureInAgenda);
+    renderFinanceiroView(doc, elements.financeiroContent, data.departures);
+    renderConfiguracoesView(doc, elements.configuracoesContent, data);
+
+    setActiveModule('agenda', { announce: false });
     render();
 
     return {
       getState: function () {
         return {
+          activeModule: state.activeModule,
           query: state.query,
           resourceType: state.resourceType,
           shift: state.shift,
@@ -1297,6 +1815,7 @@
           selectedId: state.selectedId
         };
       },
+      setActiveModule: setActiveModule,
       selectDeparture: selectDeparture,
       resetFilters: resetFilters,
       render: render
@@ -1304,6 +1823,8 @@
   }
 
   var api = {
+    MODULE_ORDER: MODULE_ORDER,
+    getModuleMeta: getModuleMeta,
     normalizeText: normalizeText,
     parseTimeToMinutes: parseTimeToMinutes,
     getShiftForTime: getShiftForTime,
@@ -1314,6 +1835,8 @@
     filterDepartures: filterDepartures,
     computeOccupancy: computeOccupancy,
     computeSummary: computeSummary,
+    buildFleetSummary: buildFleetSummary,
+    buildFinanceSummary: buildFinanceSummary,
     groupByPeriod: groupByPeriod,
     selectNextDeparture: selectNextDeparture,
     getPendingExceptions: getPendingExceptions,
