@@ -10,6 +10,7 @@ struct CaptureSpec {
     let fullPage: Bool
     let testKeyboardFocus: Bool
     let testResizeFocus: Bool
+    let testLogoutFlow: Bool
     let setupJS: String?
     let expectedModule: String
     let expectedMobileNavOpen: Bool
@@ -108,8 +109,15 @@ final class VisualQACapturer: NSObject, WKNavigationDelegate {
           const scrollWidth = Math.max(docEl.scrollWidth, body ? body.scrollWidth : 0);
           const scrollHeight = Math.max(docEl.scrollHeight, body ? body.scrollHeight : 0);
           const departures = document.querySelectorAll('[data-departure-id]').length;
+          const loginView = document.getElementById('login-view');
+          const loginVisible = Boolean(loginView && !loginView.hidden);
           const visibleModuleEl = Array.from(document.querySelectorAll('[data-module-view]')).find((el) => !el.hidden);
-          const activeModule = visibleModuleEl ? visibleModuleEl.getAttribute('data-module-view') : '';
+          const activeModule = loginVisible ? 'login' : (visibleModuleEl ? visibleModuleEl.getAttribute('data-module-view') : '');
+          const logoutBtn = document.getElementById('logout-btn');
+          const logoutRect = logoutBtn && !loginVisible ? logoutBtn.getBoundingClientRect() : null;
+          const logoutBtnVisible = Boolean(logoutRect && logoutRect.width > 0 && logoutRect.height > 0);
+          const rawSession = window.localStorage ? window.localStorage.getItem('central_pier_demo_session_v1') : null;
+          const sessionHasPassword = Boolean(rawSession && (rawSession.indexOf('demo-pier-2026') !== -1 || rawSession.indexOf('password') !== -1));
           const mobileDrawer = document.getElementById('mobile-nav-drawer');
           const mobileNavOpen = Boolean(mobileDrawer && !mobileDrawer.hidden);
           const sidebarEl = document.querySelector('.app-sidebar');
@@ -160,6 +168,8 @@ final class VisualQACapturer: NSObject, WKNavigationDelegate {
             scrollHeight: scrollHeight,
             departures: departures,
             activeModule: activeModule,
+            logoutBtnVisible: logoutBtnVisible,
+            sessionHasPassword: sessionHasPassword,
             mobileNavOpen: mobileNavOpen,
             sidebarWidth: sidebarWidth,
             bodyBg: bodyBg,
@@ -187,6 +197,8 @@ final class VisualQACapturer: NSObject, WKNavigationDelegate {
             let scrollHeight = (dict["scrollHeight"] as? NSNumber)?.doubleValue ?? Double(spec.minHeight)
             let departures = (dict["departures"] as? NSNumber)?.intValue ?? 0
             let activeModule = dict["activeModule"] as? String ?? ""
+            let logoutBtnVisible = (dict["logoutBtnVisible"] as? NSNumber)?.boolValue ?? false
+            let sessionHasPassword = (dict["sessionHasPassword"] as? NSNumber)?.boolValue ?? false
             let mobileNavOpen = (dict["mobileNavOpen"] as? NSNumber)?.boolValue ?? false
             let sidebarWidth = (dict["sidebarWidth"] as? NSNumber)?.intValue ?? 0
             let bodyBg = dict["bodyBg"] as? String ?? ""
@@ -234,59 +246,74 @@ final class VisualQACapturer: NSObject, WKNavigationDelegate {
 
                     self.verifyFocusIfNeeded(spec: spec) { focusPreserved in
                         self.verifyResizeFocusIfNeeded(spec: spec) { resizeFocusPreserved in
-                            if overflowX {
-                                fputs("ERRO: overflow horizontal detectado em \(spec.filename) (scrollWidth=\(Int(scrollWidth)) clientWidth=\(Int(clientWidth)) offending=\(offendingElements.count))\n", stderr)
-                                self.hasFailure = true
-                            }
-                            if activeModule != spec.expectedModule {
-                                fputs("ERRO: módulo ativo inesperado em \(spec.filename) (esperado=\(spec.expectedModule) obtido=\(activeModule))\n", stderr)
-                                self.hasFailure = true
-                            }
-                            if mobileNavOpen != spec.expectedMobileNavOpen {
-                                fputs("ERRO: estado inesperado de mobileNavOpen em \(spec.filename) (esperado=\(spec.expectedMobileNavOpen) obtido=\(mobileNavOpen))\n", stderr)
-                                self.hasFailure = true
-                            }
-                            if spec.testKeyboardFocus && !focusPreserved {
-                                fputs("ERRO: foco de teclado perdido ao selecionar saída em \(spec.filename)\n", stderr)
-                                self.hasFailure = true
-                            }
-                            if spec.testResizeFocus && !resizeFocusPreserved {
-                                fputs("ERRO: foco de teclado perdido ao redimensionar entre 1024px e 390px em \(spec.filename)\n", stderr)
-                                self.hasFailure = true
-                            }
+                            self.verifyLogoutFlowIfNeeded(spec: spec) { logoutFlowVerified in
+                                if overflowX {
+                                    fputs("ERRO: overflow horizontal detectado em \(spec.filename) (scrollWidth=\(Int(scrollWidth)) clientWidth=\(Int(clientWidth)) offending=\(offendingElements.count))\n", stderr)
+                                    self.hasFailure = true
+                                }
+                                if activeModule != spec.expectedModule {
+                                    fputs("ERRO: módulo ativo inesperado em \(spec.filename) (esperado=\(spec.expectedModule) obtido=\(activeModule))\n", stderr)
+                                    self.hasFailure = true
+                                }
+                                if mobileNavOpen != spec.expectedMobileNavOpen {
+                                    fputs("ERRO: estado inesperado de mobileNavOpen em \(spec.filename) (esperado=\(spec.expectedMobileNavOpen) obtido=\(mobileNavOpen))\n", stderr)
+                                    self.hasFailure = true
+                                }
+                                if sessionHasPassword {
+                                    fputs("ERRO: sessão local não pode guardar senha em \(spec.filename)\n", stderr)
+                                    self.hasFailure = true
+                                }
+                                if spec.testKeyboardFocus && !focusPreserved {
+                                    fputs("ERRO: foco de teclado perdido ao selecionar saída em \(spec.filename)\n", stderr)
+                                    self.hasFailure = true
+                                }
+                                if spec.testResizeFocus && !resizeFocusPreserved {
+                                    fputs("ERRO: foco de teclado perdido ao redimensionar entre 1024px e 390px em \(spec.filename)\n", stderr)
+                                    self.hasFailure = true
+                                }
+                                if spec.testLogoutFlow && (!logoutBtnVisible || !logoutFlowVerified) {
+                                    fputs("ERRO: botão Sair ou fluxo de logout falhou em \(spec.filename) (visible=\(logoutBtnVisible) flow=\(logoutFlowVerified))\n", stderr)
+                                    self.hasFailure = true
+                                }
 
-                            print("QA_SCREENSHOT file=\(spec.filename) module=\(activeModule) mobileNavOpen=\(mobileNavOpen) width=\(Int(spec.width)) height=\(Int(targetHeight)) clientWidth=\(Int(clientWidth)) scrollWidth=\(Int(scrollWidth)) sidebarWidth=\(sidebarWidth) overflowX=\(overflowX) offendingCount=\(offendingElements.count) departures=\(departures) focusPreserved=\(focusPreserved) resizeFocusPreserved=\(resizeFocusPreserved) bytes=\(savedBytes)")
+                                print("QA_SCREENSHOT file=\(spec.filename) module=\(activeModule) mobileNavOpen=\(mobileNavOpen) width=\(Int(spec.width)) height=\(Int(targetHeight)) clientWidth=\(Int(clientWidth)) scrollWidth=\(Int(scrollWidth)) sidebarWidth=\(sidebarWidth) overflowX=\(overflowX) offendingCount=\(offendingElements.count) departures=\(departures) focusPreserved=\(focusPreserved) resizeFocusPreserved=\(resizeFocusPreserved) logoutBtnVisible=\(logoutBtnVisible) logoutFlowVerified=\(logoutFlowVerified) bytes=\(savedBytes)")
 
-                            var entry: [String: Any] = [
-                                "label": spec.label,
-                                "file": spec.filename,
-                                "activeModule": activeModule,
-                                "mobileNavOpen": mobileNavOpen,
-                                "viewportWidth": Int(spec.width),
-                                "capturedHeight": Int(targetHeight),
-                                "clientWidth": Int(clientWidth),
-                                "scrollWidth": Int(scrollWidth),
-                                "sidebarWidth": sidebarWidth,
-                                "bodyBg": bodyBg,
-                                "sidebarBg": sidebarBg,
-                                "navFontSize": navFontSize,
-                                "navIconSize": navIconSize,
-                                "navItemsOverflow": navItemsOverflow,
-                                "overflowX": overflowX,
-                                "offendingElements": offendingElements,
-                                "departuresCount": departures,
-                                "bytes": savedBytes
-                            ]
-                            if spec.testKeyboardFocus {
-                                entry["focusPreserved"] = focusPreserved
-                            }
-                            if spec.testResizeFocus {
-                                entry["resizeFocusPreserved"] = resizeFocusPreserved
-                            }
-                            self.reports.append(entry)
+                                var entry: [String: Any] = [
+                                    "label": spec.label,
+                                    "file": spec.filename,
+                                    "activeModule": activeModule,
+                                    "mobileNavOpen": mobileNavOpen,
+                                    "viewportWidth": Int(spec.width),
+                                    "capturedHeight": Int(targetHeight),
+                                    "clientWidth": Int(clientWidth),
+                                    "scrollWidth": Int(scrollWidth),
+                                    "sidebarWidth": sidebarWidth,
+                                    "bodyBg": bodyBg,
+                                    "sidebarBg": sidebarBg,
+                                    "navFontSize": navFontSize,
+                                    "navIconSize": navIconSize,
+                                    "navItemsOverflow": navItemsOverflow,
+                                    "overflowX": overflowX,
+                                    "offendingElements": offendingElements,
+                                    "departuresCount": departures,
+                                    "logoutBtnVisible": logoutBtnVisible,
+                                    "sessionHasPassword": sessionHasPassword,
+                                    "bytes": savedBytes
+                                ]
+                                if spec.testKeyboardFocus {
+                                    entry["focusPreserved"] = focusPreserved
+                                }
+                                if spec.testResizeFocus {
+                                    entry["resizeFocusPreserved"] = resizeFocusPreserved
+                                }
+                                if spec.testLogoutFlow {
+                                    entry["logoutFlowVerified"] = logoutFlowVerified
+                                }
+                                self.reports.append(entry)
 
-                            self.currentIndex += 1
-                            self.runNext()
+                                self.currentIndex += 1
+                                self.runNext()
+                            }
                         }
                     }
                 }
@@ -407,6 +434,30 @@ final class VisualQACapturer: NSObject, WKNavigationDelegate {
         }
     }
 
+    private func verifyLogoutFlowIfNeeded(spec: CaptureSpec, completion: @escaping (Bool) -> Void) {
+        guard spec.testLogoutFlow else {
+            completion(true)
+            return
+        }
+
+        let logoutJS = """
+        (() => {
+          const btn = document.getElementById('logout-btn');
+          const loginView = document.getElementById('login-view');
+          const appShell = document.getElementById('app-shell');
+          if (!btn || !loginView || !appShell) return false;
+          btn.click();
+          const cleared = window.localStorage ? window.localStorage.getItem('central_pier_demo_session_v1') === null : true;
+          return Boolean(cleared && !loginView.hidden && appShell.hidden);
+        })();
+        """
+
+        webView.evaluateJavaScript(logoutJS) { result, _ in
+            let ok = (result as? NSNumber)?.boolValue ?? false
+            completion(ok)
+        }
+    }
+
     private func writeJSONReport() {
         let formatter = ISO8601DateFormatter()
         let payload: [String: Any] = [
@@ -428,9 +479,30 @@ final class VisualQACapturer: NSObject, WKNavigationDelegate {
     }
 }
 
+let ensureLoggedInSnippet = """
+const loginView = document.getElementById('login-view');
+if (loginView && !loginView.hidden) {
+  const email = document.getElementById('login-email');
+  const pass = document.getElementById('login-password');
+  const submit = document.getElementById('login-submit-btn');
+  if (email && pass && submit) {
+    email.value = 'operacao@pier.example';
+    pass.value = 'demo-pier-2026';
+    submit.click();
+  }
+}
+"""
+
+let loginOnlyJS = """
+(() => {
+  \(ensureLoggedInSnippet)
+})();
+"""
+
 func desktopModuleClickJS(_ moduleKey: String) -> String {
     return """
     (() => {
+      \(ensureLoggedInSnippet)
       const btn = document.querySelector('#sidebar-nav [data-nav-item="\(moduleKey)"]');
       if (btn) btn.click();
     })();
@@ -440,6 +512,7 @@ func desktopModuleClickJS(_ moduleKey: String) -> String {
 func mobileModuleClickJS(_ moduleKey: String) -> String {
     return """
     (() => {
+      \(ensureLoggedInSnippet)
       const toggle = document.getElementById('mobile-nav-toggle');
       if (toggle) toggle.click();
       const btn = document.querySelector('#mobile-nav-drawer [data-nav-item="\(moduleKey)"]');
@@ -450,6 +523,7 @@ func mobileModuleClickJS(_ moduleKey: String) -> String {
 
 let openMobileNavJS = """
 (() => {
+  \(ensureLoggedInSnippet)
   const toggle = document.getElementById('mobile-nav-toggle');
   if (toggle) toggle.click();
 })();
@@ -473,6 +547,32 @@ try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories:
 
 let specs = [
     CaptureSpec(
+        filename: "desktop-login-1440.png",
+        label: "desktop-login",
+        width: 1440,
+        minHeight: 900,
+        fullPage: true,
+        testKeyboardFocus: false,
+        testResizeFocus: false,
+        testLogoutFlow: false,
+        setupJS: nil,
+        expectedModule: "login",
+        expectedMobileNavOpen: false
+    ),
+    CaptureSpec(
+        filename: "mobile-login-390.png",
+        label: "mobile-login",
+        width: 390,
+        minHeight: 844,
+        fullPage: true,
+        testKeyboardFocus: false,
+        testResizeFocus: false,
+        testLogoutFlow: false,
+        setupJS: nil,
+        expectedModule: "login",
+        expectedMobileNavOpen: false
+    ),
+    CaptureSpec(
         filename: "desktop-1440.png",
         label: "desktop",
         width: 1440,
@@ -480,7 +580,8 @@ let specs = [
         fullPage: true,
         testKeyboardFocus: true,
         testResizeFocus: false,
-        setupJS: nil,
+        testLogoutFlow: false,
+        setupJS: loginOnlyJS,
         expectedModule: "agenda",
         expectedMobileNavOpen: false
     ),
@@ -492,7 +593,8 @@ let specs = [
         fullPage: true,
         testKeyboardFocus: false,
         testResizeFocus: true,
-        setupJS: nil,
+        testLogoutFlow: false,
+        setupJS: loginOnlyJS,
         expectedModule: "agenda",
         expectedMobileNavOpen: false
     ),
@@ -504,6 +606,7 @@ let specs = [
         fullPage: true,
         testKeyboardFocus: false,
         testResizeFocus: false,
+        testLogoutFlow: false,
         setupJS: desktopModuleClickJS("reservas"),
         expectedModule: "reservas",
         expectedMobileNavOpen: false
@@ -516,6 +619,7 @@ let specs = [
         fullPage: true,
         testKeyboardFocus: false,
         testResizeFocus: false,
+        testLogoutFlow: false,
         setupJS: desktopModuleClickJS("clientes"),
         expectedModule: "clientes",
         expectedMobileNavOpen: false
@@ -528,6 +632,7 @@ let specs = [
         fullPage: true,
         testKeyboardFocus: false,
         testResizeFocus: false,
+        testLogoutFlow: false,
         setupJS: desktopModuleClickJS("embarcacoes"),
         expectedModule: "embarcacoes",
         expectedMobileNavOpen: false
@@ -540,6 +645,7 @@ let specs = [
         fullPage: true,
         testKeyboardFocus: false,
         testResizeFocus: false,
+        testLogoutFlow: false,
         setupJS: desktopModuleClickJS("financeiro"),
         expectedModule: "financeiro",
         expectedMobileNavOpen: false
@@ -552,6 +658,7 @@ let specs = [
         fullPage: true,
         testKeyboardFocus: false,
         testResizeFocus: false,
+        testLogoutFlow: true,
         setupJS: desktopModuleClickJS("configuracoes"),
         expectedModule: "configuracoes",
         expectedMobileNavOpen: false
@@ -564,7 +671,8 @@ let specs = [
         fullPage: true,
         testKeyboardFocus: false,
         testResizeFocus: false,
-        setupJS: nil,
+        testLogoutFlow: false,
+        setupJS: loginOnlyJS,
         expectedModule: "agenda",
         expectedMobileNavOpen: false
     ),
@@ -576,6 +684,7 @@ let specs = [
         fullPage: true,
         testKeyboardFocus: false,
         testResizeFocus: false,
+        testLogoutFlow: false,
         setupJS: openMobileNavJS,
         expectedModule: "agenda",
         expectedMobileNavOpen: true
@@ -588,6 +697,7 @@ let specs = [
         fullPage: true,
         testKeyboardFocus: false,
         testResizeFocus: false,
+        testLogoutFlow: false,
         setupJS: mobileModuleClickJS("reservas"),
         expectedModule: "reservas",
         expectedMobileNavOpen: false
@@ -600,6 +710,7 @@ let specs = [
         fullPage: true,
         testKeyboardFocus: false,
         testResizeFocus: false,
+        testLogoutFlow: false,
         setupJS: mobileModuleClickJS("clientes"),
         expectedModule: "clientes",
         expectedMobileNavOpen: false
@@ -612,6 +723,7 @@ let specs = [
         fullPage: true,
         testKeyboardFocus: false,
         testResizeFocus: false,
+        testLogoutFlow: false,
         setupJS: mobileModuleClickJS("embarcacoes"),
         expectedModule: "embarcacoes",
         expectedMobileNavOpen: false
@@ -624,6 +736,7 @@ let specs = [
         fullPage: true,
         testKeyboardFocus: false,
         testResizeFocus: false,
+        testLogoutFlow: false,
         setupJS: mobileModuleClickJS("financeiro"),
         expectedModule: "financeiro",
         expectedMobileNavOpen: false
@@ -636,6 +749,7 @@ let specs = [
         fullPage: true,
         testKeyboardFocus: false,
         testResizeFocus: false,
+        testLogoutFlow: true,
         setupJS: mobileModuleClickJS("configuracoes"),
         expectedModule: "configuracoes",
         expectedMobileNavOpen: false

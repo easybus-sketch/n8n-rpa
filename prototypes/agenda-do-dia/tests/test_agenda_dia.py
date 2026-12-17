@@ -132,8 +132,16 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
             "Todas as 6 visões de módulo somente leitura devem existir no HTML",
         )
 
-        # Elementos essenciais da Opção 1
+        # Elementos essenciais da Opção 1 + tela de login de demonstração
         required_ids = {
+            "login-view",
+            "login-title",
+            "login-form",
+            "login-email",
+            "login-password",
+            "login-error",
+            "login-submit-btn",
+            "app-shell",
             "agenda-date-label",
             "pier-clock-label",
             "search-input",
@@ -161,9 +169,18 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
         # Ícones da sidebar aumentados (21-22px)
         self.assertIn('width="22" height="22"', html, "Ícones da sidebar devem medir 22x22")
 
-        # Escopo estritamente somente leitura e 100% offline (sem CDN ou links externos)
-        form_tags = [t for t, _ in parser.tags if t == "form"]
-        self.assertEqual(form_tags, [], "Protótipo somente leitura não deve conter formulários de escrita")
+        # Único formulário permitido é o login de demonstração local (sem backend/action e fora de escrita operacional)
+        form_tags = [(t, attrs) for t, attrs in parser.tags if t == "form"]
+        self.assertEqual(len(form_tags), 1, "Apenas o formulário de login de demonstração deve existir")
+        self.assertEqual(form_tags[0][1].get("id"), "login-form", "Formulário único deve ser #login-form")
+        self.assertNotIn("action", form_tags[0][1], "Login de demonstração não pode enviar para backend")
+        self.assertNotIn("method", form_tags[0][1], "Login de demonstração não pode usar envio HTTP")
+
+        # Sem funcionalidades fora de escopo (cadastro, recuperação de senha)
+        html_lower = html.lower()
+        for forbidden in ("criar conta", "cadastr", "esqueci minha senha", "recuperar senha"):
+            self.assertNotIn(forbidden, html_lower, f"Item fora de escopo encontrado no HTML: {forbidden}")
+
         self.assertNotIn("http://", html)
         self.assertNotIn("https://", html)
 
@@ -245,6 +262,8 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
 
     def test_verifiable_visual_qa_evidence_and_real_webkit_layout_metrics(self):
         expected_cases = [
+            ("desktop-login", "desktop-login-1440.png", "login", False, 1440),
+            ("mobile-login", "mobile-login-390.png", "login", False, 390),
             ("desktop", "desktop-1440.png", "agenda", False, 1440),
             ("desktop-1024", "desktop-1024.png", "agenda", False, 1024),
             ("desktop-reservas", "desktop-reservas-1440.png", "reservas", False, 1440),
@@ -284,7 +303,22 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
             self.assertFalse(vp["overflowX"], f"Overflow horizontal detectado em {label}: {vp}")
             self.assertLessEqual(vp["scrollWidth"], vp["clientWidth"], f"scrollWidth > clientWidth em {label}")
             self.assertEqual(vp["offendingElements"], [], f"Elementos extrapolando viewport em {label}: {vp}")
-            self.assertGreaterEqual(vp["departuresCount"], 9, f"Saídas não renderizadas em {label}")
+            self.assertFalse(vp.get("sessionHasPassword"), f"Sessão local não pode guardar senha em {label}")
+            if expected_module != "login":
+                self.assertGreaterEqual(vp["departuresCount"], 9, f"Saídas não renderizadas em {label}")
+
+        # Métricas reais de login e botão Sair em Configurações no WebKit
+        desk_login = by_label["desktop-login"]
+        mob_login = by_label["mobile-login"]
+        self.assertEqual(desk_login.get("bodyBg"), "rgb(248, 249, 251)", "Fundo do login desktop deve ser #F8F9FB")
+        self.assertEqual(mob_login.get("bodyBg"), "rgb(248, 249, 251)", "Fundo do login mobile deve ser #F8F9FB")
+
+        desk_cfg = by_label["desktop-configuracoes"]
+        mob_cfg = by_label["mobile-configuracoes"]
+        self.assertTrue(desk_cfg.get("logoutBtnVisible"), "Botão Sair deve estar visível em Configurações (desktop)")
+        self.assertTrue(desk_cfg.get("logoutFlowVerified"), "Fluxo Sair -> Login falhou no WebKit (desktop)")
+        self.assertTrue(mob_cfg.get("logoutBtnVisible"), "Botão Sair deve estar visível em Configurações (mobile)")
+        self.assertTrue(mob_cfg.get("logoutFlowVerified"), "Fluxo Sair -> Login falhou no WebKit (mobile)")
 
         # Métricas reais de layout e paleta Opção 1 medidas no WebKit
         desk = by_label["desktop"]
