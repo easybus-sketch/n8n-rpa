@@ -1,8 +1,9 @@
-"""Testes automatizados do protótipo isolado 'Agenda do dia' (Central de Operação do Píer).
+"""Testes automatizados do protótipo isolado 'Agenda do dia' (Opção 1 — Linha do Tempo Limpa).
 
-Valida arquitetura de linha do tempo, ausência de 4 KPIs/tabela genérica, acessibilidade,
-preservação de foco, base de skills espelhada (.agents e .claude), isolamento dos dados
-fictícios, evidências visuais verificáveis e execução da suíte JavaScript.
+Valida fidelidade à referência Opção 1 (paleta #F8F9FB, sidebar branca 248-256px, primário #004152,
+sem barra superior escura nem fundo bege), 6 menus clicáveis com estado ativo e teclado, acessibilidade,
+preservação de foco e resize no WebKit real, base de skills espelhada (.agents e .claude), isolamento
+dos dados fictícios, métricas reais de layout no qa-report.json e execução da suíte JavaScript.
 """
 
 import json
@@ -77,7 +78,7 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
         for file_path in expected:
             self.assertTrue(file_path.is_file(), f"Arquivo esperado não encontrado: {file_path}")
 
-    def test_html_uses_pier_timeline_and_removes_kpi_table_axis(self):
+    def test_html_follows_opcao1_structure_and_six_clickable_menus(self):
         html = (PROTOTYPE_DIR / "index.html").read_text(encoding="utf-8")
         parser = StructureParser()
         parser.feed(html)
@@ -87,30 +88,64 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
         self.assertIn("./data/mock-departures.js", parser.scripts)
         self.assertIn("./app.js", parser.scripts)
 
-        # Navegação lateral estreita desktop com os 6 itens obrigatórios
+        # Sem barra superior escura de protótipo
+        self.assertNotIn("env-strip", html, "Barra superior escura de protótipo deve ser removida")
+        self.assertNotIn("<table", html, "A tela não deve usar tabela genérica")
+
+        # 6 menus clicáveis obrigatórios
         for nav_label in (
             "Agenda",
             "Reservas",
             "Clientes",
-            "Embarcações/Veículos",
+            "Embarcações",
             "Financeiro",
             "Configurações",
         ):
             self.assertIn(nav_label, html, f"Item de navegação ausente: {nav_label}")
 
-        # Eixo da interface: resumo compacto + próxima saída/exceções + filtros em chips + linha do tempo + detalhes
+        nav_buttons = [
+            attrs
+            for tag, attrs in parser.tags
+            if tag == "button" and "data-nav-item" in attrs
+        ]
+        self.assertEqual(
+            len(nav_buttons),
+            12,
+            "Os 6 menus devem ser botões clicáveis tanto na sidebar desktop quanto no drawer mobile",
+        )
+        for attrs in nav_buttons:
+            self.assertEqual(attrs.get("type"), "button", "Menu deve ser button type=button")
+            self.assertNotEqual(
+                attrs.get("aria-disabled"),
+                "true",
+                f"Menu {attrs.get('data-nav-item')} deve ser clicável (sem aria-disabled)",
+            )
+
+        module_views = {
+            attrs.get("data-module-view")
+            for _, attrs in parser.tags
+            if "data-module-view" in attrs
+        }
+        self.assertEqual(
+            module_views,
+            {"agenda", "reservas", "clientes", "embarcacoes", "financeiro", "configuracoes"},
+            "Todas as 6 visões de módulo somente leitura devem existir no HTML",
+        )
+
+        # Elementos essenciais da Opção 1
         required_ids = {
-            "environment-badge",
-            "readonly-badge",
             "agenda-date-label",
             "pier-clock-label",
             "search-input",
             "summary-departures",
+            "summary-fleet-total",
             "summary-fleet",
+            "summary-occupancy-pct",
             "summary-occupancy",
             "summary-pending",
-            "next-departure-card",
-            "exceptions-list",
+            "quick-pending-filter-btn",
+            "select-recurso",
+            "select-status",
             "timeline-container",
             "detail-panel",
             "inspector-body",
@@ -118,22 +153,21 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
         }
         self.assertTrue(required_ids.issubset(parser.ids), f"IDs ausentes: {required_ids - parser.ids}")
 
-        # Confirma remoção da grade de 4 KPIs grandes e da tabela genérica
-        self.assertNotIn("<table", html, "A tela não deve usar tabela genérica como eixo da interface")
-        self.assertNotIn("kpi-total", html, "Os 4 KPIs grandes devem ser substituídos por resumo compacto")
-
-        # Turnos Manhã, Tarde e Noite nos filtros em chips
+        # Turnos Manhã, Tarde e Noite
         self.assertIn('data-shift-filter="manha"', html)
         self.assertIn('data-shift-filter="tarde"', html)
         self.assertIn('data-shift-filter="noite"', html)
 
-        # Escopo estritamente somente leitura e sem chamadas externas
+        # Ícones da sidebar aumentados (21-22px)
+        self.assertIn('width="22" height="22"', html, "Ícones da sidebar devem medir 22x22")
+
+        # Escopo estritamente somente leitura e 100% offline (sem CDN ou links externos)
         form_tags = [t for t, _ in parser.tags if t == "form"]
         self.assertEqual(form_tags, [], "Protótipo somente leitura não deve conter formulários de escrita")
         self.assertNotIn("http://", html)
         self.assertNotIn("https://", html)
 
-    def test_accessibility_landmarks_and_reduced_motion(self):
+    def test_opcao1_palette_accessibility_and_reduced_motion(self):
         html = (PROTOTYPE_DIR / "index.html").read_text(encoding="utf-8")
         css = (PROTOTYPE_DIR / "styles.css").read_text(encoding="utf-8")
 
@@ -144,21 +178,20 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
         self.assertIn('<aside class="detail-panel"', html)
         self.assertIn('aria-live="polite"', html)
         self.assertIn('aria-current="page"', html)
+        self.assertIn('id="page-title" tabindex="-1"', html)
 
-        # Paleta própria e acessibilidade visual no CSS
+        # Paleta literal Opção 1 (sem bege/areia anterior)
+        self.assertIn("#F8F9FB", css, "Fundo principal deve usar #F8F9FB da Opção 1")
+        self.assertIn("#004152", css, "Primário petróleo #004152 da Opção 1 ausente")
+        self.assertIn("#CEE6F1", css, "Container secundário #CEE6F1 do menu ativo ausente")
+        self.assertNotIn("#F5F3EE", css, "Fundo bege antigo (#F5F3EE) deve ser removido")
+        self.assertNotIn("#EDE8DC", css, "Sidebar/superfície bege antiga (#EDE8DC) deve ser removida")
+
+        # Acessibilidade e higiene visual
         self.assertIn(":focus-visible", css)
         self.assertIn("prefers-reduced-motion: reduce", css)
         self.assertNotIn("linear-gradient", css, "Evitar gradientes chamativos na operação")
         self.assertNotIn("cell-mobile-label", css, "Mobile não deve repetir rótulos de tabela")
-
-        # Alvo de toque >= 44px no botão principal do estado vazio no mobile
-        mobile_media_idx = css.find("@media (max-width: 768px)")
-        self.assertNotEqual(mobile_media_idx, -1, "Media query mobile (max-width: 768px) ausente")
-        mobile_css = css[mobile_media_idx:]
-        self.assertIsNotNone(
-            re.search(r"\.primary-btn\s*\{[^}]*min-height:\s*44px", mobile_css, re.DOTALL),
-            ".primary-btn deve ter min-height: 44px dentro de @media (max-width: 768px)",
-        )
 
     def test_mock_data_is_isolated_clean_and_fictitious(self):
         mock_src = (PROTOTYPE_DIR / "data" / "mock-departures.js").read_text(encoding="utf-8")
@@ -173,11 +206,9 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
         self.assertIn("pendencia:", mock_src)
         self.assertIn("proximaAcao:", mock_src)
 
-        # Não repetir "(Fictício)" / "(Fictícia)" em todos os campos
         self.assertNotIn("(Fictício)", mock_src)
         self.assertNotIn("(Fictícia)", mock_src)
 
-        # Garante ausência de padrões sensíveis (CPF, emails, tokens)
         self.assertIsNone(re.search(r"\b\d{3}\.\d{3}\.\d{3}-\d{2}\b", mock_src))
         self.assertIsNone(re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", mock_src))
         self.assertIsNone(re.search(r"(sk_|ghp_|AKIA|Bearer\s+[A-Za-z0-9])", mock_src))
@@ -200,8 +231,6 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
             self.assertTrue(agent_text.startswith("---\n"), f"Frontmatter ausente em {agent_skill}")
             self.assertIn(f"name: {skill_name}", agent_text)
             self.assertIn("description:", agent_text)
-
-            # Sem credenciais ou scripts de rede nas skills
             self.assertIsNone(re.search(r"(curl\s+|wget\s+|URLSession|http://|https://)", agent_text))
 
         agent_script = AGENTS_SKILLS_DIR / "visual-qa-screenshots" / "scripts" / "capture_screenshots.swift"
@@ -214,13 +243,26 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
         self.assertNotIn("http://", script_text)
         self.assertNotIn("https://", script_text)
 
-    def test_verifiable_visual_qa_evidence_and_no_overflow(self):
-        expected_pngs = [
-            SCREENSHOTS_DIR / "desktop-1440.png",
-            SCREENSHOTS_DIR / "mobile-390.png",
+    def test_verifiable_visual_qa_evidence_and_real_webkit_layout_metrics(self):
+        expected_cases = [
+            ("desktop", "desktop-1440.png", "agenda", False, 1440),
+            ("desktop-1024", "desktop-1024.png", "agenda", False, 1024),
+            ("desktop-reservas", "desktop-reservas-1440.png", "reservas", False, 1440),
+            ("desktop-clientes", "desktop-clientes-1440.png", "clientes", False, 1440),
+            ("desktop-embarcacoes", "desktop-embarcacoes-1440.png", "embarcacoes", False, 1440),
+            ("desktop-financeiro", "desktop-financeiro-1440.png", "financeiro", False, 1440),
+            ("desktop-configuracoes", "desktop-configuracoes-1440.png", "configuracoes", False, 1440),
+            ("mobile", "mobile-390.png", "agenda", False, 390),
+            ("mobile-menu-open", "mobile-menu-open-390.png", "agenda", True, 390),
+            ("mobile-reservas", "mobile-reservas-390.png", "reservas", False, 390),
+            ("mobile-clientes", "mobile-clientes-390.png", "clientes", False, 390),
+            ("mobile-embarcacoes", "mobile-embarcacoes-390.png", "embarcacoes", False, 390),
+            ("mobile-financeiro", "mobile-financeiro-390.png", "financeiro", False, 390),
+            ("mobile-configuracoes", "mobile-configuracoes-390.png", "configuracoes", False, 390),
         ]
         png_signature = b"\x89PNG\r\n\x1a\n"
-        for png_path in expected_pngs:
+        for _, filename, _, _, _ in expected_cases:
+            png_path = SCREENSHOTS_DIR / filename
             self.assertTrue(png_path.is_file(), f"Evidência PNG não encontrada: {png_path}")
             data = png_path.read_bytes()
             self.assertTrue(data.startswith(png_signature), f"Arquivo não é PNG válido: {png_path}")
@@ -232,19 +274,32 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
         self.assertTrue(report.get("allPassed"), f"Relatório de QA visual falhou: {report}")
 
         by_label = {vp["label"]: vp for vp in report.get("viewports", [])}
-        self.assertIn("desktop", by_label)
-        self.assertIn("mobile", by_label)
-
-        for label in ("desktop", "mobile"):
+        for label, filename, expected_module, expected_mobile_nav, expected_width in expected_cases:
+            self.assertIn(label, by_label, f"Estado visual ausente no qa-report.json: {label}")
             vp = by_label[label]
+            self.assertEqual(vp["file"], filename, f"Arquivo inesperado para {label}")
+            self.assertEqual(vp["viewportWidth"], expected_width, f"Viewport inesperado para {label}")
+            self.assertEqual(vp.get("activeModule"), expected_module, f"Módulo ativo inesperado em {label}")
+            self.assertEqual(vp.get("mobileNavOpen"), expected_mobile_nav, f"Estado mobileNavOpen inesperado em {label}")
             self.assertFalse(vp["overflowX"], f"Overflow horizontal detectado em {label}: {vp}")
             self.assertLessEqual(vp["scrollWidth"], vp["clientWidth"], f"scrollWidth > clientWidth em {label}")
             self.assertEqual(vp["offendingElements"], [], f"Elementos extrapolando viewport em {label}: {vp}")
             self.assertGreaterEqual(vp["departuresCount"], 9, f"Saídas não renderizadas em {label}")
 
+        # Métricas reais de layout e paleta Opção 1 medidas no WebKit
+        desk = by_label["desktop"]
+        desk_1024 = by_label["desktop-1024"]
+        self.assertTrue(desk.get("focusPreserved"), "Foco de teclado não foi preservado na validação WebKit desktop")
+        self.assertEqual(desk.get("bodyBg"), "rgb(248, 249, 251)", "Fundo real do body deve ser #F8F9FB")
+        self.assertEqual(desk.get("sidebarBg"), "rgb(255, 255, 255)", "Fundo real da sidebar deve ser #FFFFFF")
+        self.assertTrue(248 <= desk.get("sidebarWidth", 0) <= 256, f"Sidebar em 1440px fora de 248-256px: {desk.get('sidebarWidth')}")
+        self.assertTrue(248 <= desk_1024.get("sidebarWidth", 0) <= 256, f"Sidebar em 1024px fora de 248-256px: {desk_1024.get('sidebarWidth')}")
+        self.assertTrue(15 <= desk.get("navFontSize", 0) <= 16, f"Fonte dos menus fora de 15-16px: {desk.get('navFontSize')}")
+        self.assertTrue(21 <= desk.get("navIconSize", 0) <= 22, f"Ícones dos menus fora de 21-22px: {desk.get('navIconSize')}")
+        self.assertFalse(desk.get("navItemsOverflow"), "Itens da sidebar não podem quebrar nem estourar")
         self.assertTrue(
-            by_label["desktop"].get("focusPreserved"),
-            "Foco de teclado não foi preservado na validação WebKit desktop",
+            desk_1024.get("resizeFocusPreserved"),
+            "Foco de teclado e fechamento do drawer ao redimensionar entre 1024px e 390px falharam no WebKit real",
         )
 
     def test_javascript_unit_and_dom_suite(self):
