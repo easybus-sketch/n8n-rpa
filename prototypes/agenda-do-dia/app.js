@@ -1044,11 +1044,11 @@
         doc,
         'div',
         'module-notice-banner',
-        'Projeção fictícia em modo somente leitura usando tarifa demonstrativa de ' +
+        'Tarifas demonstrativas: ' +
           formatBRL(fin.tarifaEmbarcacao) +
           '/pax em embarcação e ' +
           formatBRL(fin.tarifaVeiculo) +
-          '/pax em veículo. Sem gateway de pagamento, faturamento real ou integração bancária.'
+          '/pax em veículo.'
       )
     );
 
@@ -1648,10 +1648,33 @@
           if (isDrawerOpen()) {
             closeMobileDrawer();
           }
+          var hadFocusInMobileNav = Boolean(
+            doc.activeElement &&
+              ((elements.mobileNavDrawer &&
+                typeof elements.mobileNavDrawer.contains === 'function' &&
+                elements.mobileNavDrawer.contains(doc.activeElement)) ||
+                doc.activeElement === elements.mobileNavToggle)
+          );
           if (elements.mobileNavDrawer && !elements.mobileNavDrawer.hidden) {
             elements.mobileNavDrawer.hidden = true;
             if (elements.mobileNavToggle) {
               elements.mobileNavToggle.setAttribute('aria-expanded', 'false');
+            }
+          }
+          if (hadFocusInMobileNav && elements.sidebarNav && typeof elements.sidebarNav.querySelectorAll === 'function') {
+            var sidebarItems = elements.sidebarNav.querySelectorAll('[data-nav-item]');
+            var activeSidebarItem = null;
+            for (var s = 0; s < sidebarItems.length; s += 1) {
+              if (sidebarItems[s].getAttribute('data-nav-item') === state.activeModule) {
+                activeSidebarItem = sidebarItems[s];
+                break;
+              }
+            }
+            if (!activeSidebarItem && sidebarItems.length > 0) {
+              activeSidebarItem = sidebarItems[0];
+            }
+            if (activeSidebarItem && typeof activeSidebarItem.focus === 'function') {
+              activeSidebarItem.focus();
             }
           }
         }

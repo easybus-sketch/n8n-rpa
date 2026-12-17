@@ -754,6 +754,11 @@
       financeBanner.textContent.indexOf('R$ 180,00') !== -1 && financeBanner.textContent.indexOf('R$ 120,00') !== -1,
       'Aviso do Financeiro deve exibir explicitamente as tarifas demonstrativas (R$ 180,00 e R$ 120,00)'
     );
+    assert(
+      financeBanner.textContent.toLowerCase().indexOf('fictíci') === -1 &&
+        financeBanner.textContent.toLowerCase().indexOf('gateway') === -1,
+      'Aviso do Financeiro não deve repetir fictício/gateway já informados no subtítulo e topo'
+    );
   });
 
   test('menu mobile suporta setas, Escape e fecha automaticamente ao redimensionar para >= 1024px', function () {
@@ -793,10 +798,13 @@
       assertEqual(doc.elements['mobile-nav-toggle'].getAttribute('aria-expanded'), 'false', 'Escape deve ajustar aria-expanded="false"');
       assertEqual(doc.activeElement, doc.elements['mobile-nav-toggle'], 'Escape deve devolver foco ao botão Menus');
 
-      // Reabrir menu mobile e simular resize para desktop (1024px)
+      // Ativar Reservas, reabrir menu mobile, focar chip mobile e simular resize para desktop (1024px)
+      doc.desktopNavButtons[1].dispatch('click'); // Reservas ativo
       doc.elements['mobile-nav-toggle'].dispatch('click');
       assertEqual(doc.elements['mobile-nav-drawer'].hidden, false, 'Menu mobile deve reabrir');
       assertEqual(doc.elements['mobile-nav-toggle'].getAttribute('aria-expanded'), 'true', 'aria-expanded deve voltar a true');
+      doc.mobileNavButtons[2].focus(); // foco em um chip dentro do menu mobile
+      assertEqual(doc.activeElement, doc.mobileNavButtons[2], 'Foco deve estar no chip do menu mobile antes do resize');
 
       globalThis.innerWidth = 1024;
       var resizeHandlers = windowListeners.resize || [];
@@ -806,6 +814,11 @@
       }
       assertEqual(doc.elements['mobile-nav-drawer'].hidden, true, 'Resize para >= 1024px deve fechar o menu mobile');
       assertEqual(doc.elements['mobile-nav-toggle'].getAttribute('aria-expanded'), 'false', 'Resize para >= 1024px deve ajustar aria-expanded="false"');
+      assertEqual(
+        doc.activeElement,
+        doc.desktopNavButtons[1],
+        'Resize com foco em chip do menu mobile deve mover foco para o item ativo da sidebar (Reservas)'
+      );
     } finally {
       if (prevWidth === undefined) {
         delete globalThis.innerWidth;

@@ -1,6 +1,6 @@
 {
   "allPassed" : true,
-  "generatedAt" : "2026-12-17T17:31:03Z",
+  "generatedAt" : "2026-12-17T17:35:55Z",
   "sourceHtml" : "index.html",
   "viewports" : [
     {
@@ -70,7 +70,7 @@
     },
     {
       "activeModule" : "financeiro",
-      "bytes" : 246452,
+      "bytes" : 239468,
       "capturedHeight" : 901,
       "clientWidth" : 1440,
       "departuresCount" : 9,
@@ -182,8 +182,8 @@
     },
     {
       "activeModule" : "financeiro",
-      "bytes" : 231251,
-      "capturedHeight" : 1975,
+      "bytes" : 223292,
+      "capturedHeight" : 1918,
       "clientWidth" : 390,
       "departuresCount" : 9,
       "file" : "mobile-financeiro-390.png",
