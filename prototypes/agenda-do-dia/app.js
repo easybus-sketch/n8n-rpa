@@ -385,6 +385,7 @@
         horario: dep.horario,
         passeio: dep.passeio,
         cliente: dep.cliente,
+        status: dep.status,
         passageiros: occ.passageiros,
         valorSimulado: valorSimulado,
         situacao: isPending ? 'Aguardando conferência' : 'Previsto confirmado',
@@ -1065,7 +1066,7 @@
 
       var top = createEl(doc, 'div', 'module-card__top');
       top.appendChild(createEl(doc, 'strong', 'ops-metric__value', formatBRL(row.valorSimulado)));
-      top.appendChild(buildStatusBadge(doc, row.isPending ? 'pendente' : 'confirmada'));
+      top.appendChild(buildStatusBadge(doc, row.status));
       li.appendChild(top);
 
       li.appendChild(createEl(doc, 'h3', 'module-card__title', row.horario + ' — ' + row.passeio));
@@ -1642,18 +1643,68 @@
       });
     }
 
+    var wasMobileViewport = isMobileViewport();
+    var lastFocusedNavZone = null;
+
+    if (doc && typeof doc.addEventListener === 'function') {
+      doc.addEventListener('focusin', function (event) {
+        var target = event && event.target;
+        if (!target) {
+          return;
+        }
+        if (
+          target === elements.mobileNavToggle ||
+          (elements.mobileNavDrawer &&
+            typeof elements.mobileNavDrawer.contains === 'function' &&
+            elements.mobileNavDrawer.contains(target))
+        ) {
+          lastFocusedNavZone = 'mobile';
+        } else if (
+          elements.sidebarNav &&
+          typeof elements.sidebarNav.contains === 'function' &&
+          elements.sidebarNav.contains(target)
+        ) {
+          lastFocusedNavZone = 'desktop';
+        } else {
+          lastFocusedNavZone = null;
+        }
+      });
+      doc.addEventListener('pointerdown', function (event) {
+        var target = event && event.target;
+        var inMobile =
+          target &&
+          (target === elements.mobileNavToggle ||
+            (elements.mobileNavDrawer &&
+              typeof elements.mobileNavDrawer.contains === 'function' &&
+              elements.mobileNavDrawer.contains(target)));
+        var inDesktop =
+          target &&
+          elements.sidebarNav &&
+          typeof elements.sidebarNav.contains === 'function' &&
+          elements.sidebarNav.contains(target);
+        if (!inMobile && !inDesktop) {
+          lastFocusedNavZone = null;
+        }
+      });
+    }
+
     if (root && typeof root.addEventListener === 'function') {
       root.addEventListener('resize', function () {
-        if (!isMobileViewport()) {
+        var nowMobile = isMobileViewport();
+        var activeEl = doc.activeElement;
+        var activeLostToBody = !activeEl || activeEl === doc.body;
+
+        if (!nowMobile) {
           if (isDrawerOpen()) {
             closeMobileDrawer();
           }
           var hadFocusInMobileNav = Boolean(
-            doc.activeElement &&
+            (activeEl &&
               ((elements.mobileNavDrawer &&
                 typeof elements.mobileNavDrawer.contains === 'function' &&
-                elements.mobileNavDrawer.contains(doc.activeElement)) ||
-                doc.activeElement === elements.mobileNavToggle)
+                elements.mobileNavDrawer.contains(activeEl)) ||
+                activeEl === elements.mobileNavToggle)) ||
+              (wasMobileViewport && lastFocusedNavZone === 'mobile' && activeLostToBody)
           );
           if (elements.mobileNavDrawer && !elements.mobileNavDrawer.hidden) {
             elements.mobileNavDrawer.hidden = true;
@@ -1675,9 +1726,23 @@
             }
             if (activeSidebarItem && typeof activeSidebarItem.focus === 'function') {
               activeSidebarItem.focus();
+              lastFocusedNavZone = 'desktop';
             }
           }
+        } else {
+          var hadFocusInDesktopNav = Boolean(
+            (activeEl &&
+              elements.sidebarNav &&
+              typeof elements.sidebarNav.contains === 'function' &&
+              elements.sidebarNav.contains(activeEl)) ||
+              (!wasMobileViewport && lastFocusedNavZone === 'desktop' && activeLostToBody)
+          );
+          if (hadFocusInDesktopNav && elements.mobileNavToggle && typeof elements.mobileNavToggle.focus === 'function') {
+            elements.mobileNavToggle.focus();
+            lastFocusedNavZone = 'mobile';
+          }
         }
+        wasMobileViewport = nowMobile;
       });
     }
 

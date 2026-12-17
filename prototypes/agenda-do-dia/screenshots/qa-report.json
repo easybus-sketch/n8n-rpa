@@ -1,11 +1,11 @@
 {
   "allPassed" : true,
-  "generatedAt" : "2026-12-17T17:35:55Z",
+  "generatedAt" : "2026-12-17T17:43:45Z",
   "sourceHtml" : "index.html",
   "viewports" : [
     {
       "activeModule" : "agenda",
-      "bytes" : 574753,
+      "bytes" : 575016,
       "capturedHeight" : 2281,
       "clientWidth" : 1440,
       "departuresCount" : 9,
@@ -18,11 +18,30 @@
       ],
       "overflowX" : false,
       "scrollWidth" : 1440,
+      "sidebarWidth" : 248,
       "viewportWidth" : 1440
     },
     {
+      "activeModule" : "agenda",
+      "bytes" : 602241,
+      "capturedHeight" : 3313,
+      "clientWidth" : 1024,
+      "departuresCount" : 9,
+      "file" : "desktop-1024.png",
+      "label" : "desktop-1024",
+      "mobileNavOpen" : false,
+      "offendingElements" : [
+
+      ],
+      "overflowX" : false,
+      "resizeFocusPreserved" : true,
+      "scrollWidth" : 1024,
+      "sidebarWidth" : 248,
+      "viewportWidth" : 1024
+    },
+    {
       "activeModule" : "reservas",
-      "bytes" : 252399,
+      "bytes" : 253873,
       "capturedHeight" : 925,
       "clientWidth" : 1440,
       "departuresCount" : 9,
@@ -34,11 +53,12 @@
       ],
       "overflowX" : false,
       "scrollWidth" : 1440,
+      "sidebarWidth" : 248,
       "viewportWidth" : 1440
     },
     {
       "activeModule" : "clientes",
-      "bytes" : 257779,
+      "bytes" : 259138,
       "capturedHeight" : 932,
       "clientWidth" : 1440,
       "departuresCount" : 9,
@@ -50,11 +70,12 @@
       ],
       "overflowX" : false,
       "scrollWidth" : 1440,
+      "sidebarWidth" : 248,
       "viewportWidth" : 1440
     },
     {
       "activeModule" : "embarcacoes",
-      "bytes" : 214038,
+      "bytes" : 213995,
       "capturedHeight" : 901,
       "clientWidth" : 1440,
       "departuresCount" : 9,
@@ -66,11 +87,12 @@
       ],
       "overflowX" : false,
       "scrollWidth" : 1440,
+      "sidebarWidth" : 248,
       "viewportWidth" : 1440
     },
     {
       "activeModule" : "financeiro",
-      "bytes" : 239468,
+      "bytes" : 240425,
       "capturedHeight" : 901,
       "clientWidth" : 1440,
       "departuresCount" : 9,
@@ -82,11 +104,12 @@
       ],
       "overflowX" : false,
       "scrollWidth" : 1440,
+      "sidebarWidth" : 248,
       "viewportWidth" : 1440
     },
     {
       "activeModule" : "configuracoes",
-      "bytes" : 156372,
+      "bytes" : 156302,
       "capturedHeight" : 901,
       "clientWidth" : 1440,
       "departuresCount" : 9,
@@ -98,6 +121,7 @@
       ],
       "overflowX" : false,
       "scrollWidth" : 1440,
+      "sidebarWidth" : 248,
       "viewportWidth" : 1440
     },
     {
@@ -114,6 +138,7 @@
       ],
       "overflowX" : false,
       "scrollWidth" : 390,
+      "sidebarWidth" : 0,
       "viewportWidth" : 390
     },
     {
@@ -130,6 +155,7 @@
       ],
       "overflowX" : false,
       "scrollWidth" : 390,
+      "sidebarWidth" : 0,
       "viewportWidth" : 390
     },
     {
@@ -146,6 +172,7 @@
       ],
       "overflowX" : false,
       "scrollWidth" : 390,
+      "sidebarWidth" : 0,
       "viewportWidth" : 390
     },
     {
@@ -162,6 +189,7 @@
       ],
       "overflowX" : false,
       "scrollWidth" : 390,
+      "sidebarWidth" : 0,
       "viewportWidth" : 390
     },
     {
@@ -178,11 +206,12 @@
       ],
       "overflowX" : false,
       "scrollWidth" : 390,
+      "sidebarWidth" : 0,
       "viewportWidth" : 390
     },
     {
       "activeModule" : "financeiro",
-      "bytes" : 223292,
+      "bytes" : 222493,
       "capturedHeight" : 1918,
       "clientWidth" : 390,
       "departuresCount" : 9,
@@ -194,6 +223,7 @@
       ],
       "overflowX" : false,
       "scrollWidth" : 390,
+      "sidebarWidth" : 0,
       "viewportWidth" : 390
     },
     {
@@ -210,6 +240,7 @@
       ],
       "overflowX" : false,
       "scrollWidth" : 390,
+      "sidebarWidth" : 0,
       "viewportWidth" : 390
     }
   ]

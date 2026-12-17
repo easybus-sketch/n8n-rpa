@@ -179,7 +179,17 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
         self.assertIn("prefers-reduced-motion: reduce", css)
         self.assertNotIn("linear-gradient", css, "Evitar gradientes chamativos na operação")
         self.assertNotIn("cell-mobile-label", css, "Mobile não deve repetir rótulos de tabela")
-        self.assertIn("grid-template-columns: 244px minmax(0, 1fr);", css, "Sidebar desktop deve estar levemente maior (244px)")
+        self.assertIn("grid-template-columns: 248px minmax(0, 1fr);", css, "Sidebar desktop deve estar na faixa 248–256px (248px)")
+        narrow_media_idx = css.find("@media (max-width: 1180px)")
+        self.assertNotEqual(narrow_media_idx, -1, "Media query tablet/desktop estreito (max-width: 1180px) ausente")
+        mobile_break_idx = css.find("@media (max-width: 1023px)", narrow_media_idx)
+        narrow_css = css[narrow_media_idx:mobile_break_idx]
+        self.assertIn(
+            "grid-template-columns: 248px minmax(0, 1fr);",
+            narrow_css,
+            "Entre 1024px e 1180px a sidebar deve manter largura maior (248px), não reduzir abaixo de 224px",
+        )
+        self.assertNotIn("212px", narrow_css, "Sidebar entre 1024px e 1180px não deve cair para 212px")
         self.assertIn("font-size: 16px;", css, "Fonte base deve estar levemente aumentada (16px)")
         self.assertIn('width="20" height="20"', html, "Ícones da sidebar devem estar levemente aumentados (20x20)")
         self.assertIn('id="page-title" tabindex="-1"', html, "Título principal deve aceitar foco programático ao voltar para Agenda")
@@ -255,6 +265,7 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
     def test_verifiable_visual_qa_evidence_and_no_overflow(self):
         expected_cases = [
             ("desktop", "desktop-1440.png", "agenda", False, 1440),
+            ("desktop-1024", "desktop-1024.png", "agenda", False, 1024),
             ("desktop-reservas", "desktop-reservas-1440.png", "reservas", False, 1440),
             ("desktop-clientes", "desktop-clientes-1440.png", "clientes", False, 1440),
             ("desktop-embarcacoes", "desktop-embarcacoes-1440.png", "embarcacoes", False, 1440),
@@ -297,6 +308,20 @@ class AgendaDiaPrototypeTests(unittest.TestCase):
         self.assertTrue(
             by_label["desktop"].get("focusPreserved"),
             "Foco de teclado não foi preservado na validação WebKit desktop",
+        )
+        self.assertEqual(
+            by_label["desktop"].get("sidebarWidth"),
+            248,
+            "Sidebar em 1440px deve medir 248px no WebKit real",
+        )
+        self.assertEqual(
+            by_label["desktop-1024"].get("sidebarWidth"),
+            248,
+            "Sidebar em 1024px deve manter 248px no WebKit real",
+        )
+        self.assertTrue(
+            by_label["desktop-1024"].get("resizeFocusPreserved"),
+            "Foco de teclado ao redimensionar entre 1024px e 390px não foi preservado no WebKit real",
         )
 
     def test_javascript_unit_and_dom_suite(self):

@@ -24,10 +24,10 @@ Protótipo visual e funcional **100% isolado e somente leitura** da tela **Agend
   - `rpa-orchestration/SKILL.md`
 
 ## Evidências visuais verificáveis (QA Desktop e Mobile)
-Todas as evidências visuais (13 PNGs + relatório verificável) ficam em `prototypes/agenda-do-dia/screenshots/`:
-- **Desktop (`1440px`, 6 estados)**: Agenda (`desktop-1440.png`), Reservas (`desktop-reservas-1440.png`), Clientes (`desktop-clientes-1440.png`), Embarcações (`desktop-embarcacoes-1440.png`), Financeiro (`desktop-financeiro-1440.png`) e Configurações (`desktop-configuracoes-1440.png`).
+Todas as evidências visuais (14 PNGs + relatório verificável) ficam em `prototypes/agenda-do-dia/screenshots/`:
+- **Desktop (`1440px` e `1024px`, 7 estados)**: Agenda (`desktop-1440.png` e `desktop-1024.png`), Reservas (`desktop-reservas-1440.png`), Clientes (`desktop-clientes-1440.png`), Embarcações (`desktop-embarcacoes-1440.png`), Financeiro (`desktop-financeiro-1440.png`) e Configurações (`desktop-configuracoes-1440.png`).
 - **Mobile (`390px`, 7 estados)**: Agenda (`mobile-390.png`), menu mobile aberto (`mobile-menu-open-390.png`), Reservas (`mobile-reservas-390.png`), Clientes (`mobile-clientes-390.png`), Embarcações (`mobile-embarcacoes-390.png`), Financeiro (`mobile-financeiro-390.png`) e Configurações (`mobile-configuracoes-390.png`).
-- **Relatório verificável** (`overflowX: false`, `offendingElements: []` nos 13 estados e `focusPreserved: true` na Agenda desktop): `prototypes/agenda-do-dia/screenshots/qa-report.json`.
+- **Relatório verificável** (`overflowX: false`, `offendingElements: []` nos 14 estados, `sidebarWidth: 248` em `1440px` e `1024px`, `focusPreserved: true` na Agenda desktop e `resizeFocusPreserved: true` entre `1024px` e `390px`): `prototypes/agenda-do-dia/screenshots/qa-report.json`.
 
 Para regenerar screenshots e relatório localmente no macOS (100% offline via WebKit):
 

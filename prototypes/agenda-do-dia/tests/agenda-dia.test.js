@@ -749,6 +749,19 @@
     assertEqual(finance.tarifaVeiculo, 120, 'Tarifa demonstrativa de veículo deve ser 120');
     assertEqual(finance.items.length, 9, 'Resumo financeiro simulado deve listar 9 itens');
     assertEqual(finance.totalPrevisto, finance.confirmadoTotal + finance.pendenteTotal, 'Totais financeiros simulados devem fechar');
+    assertEqual(finance.items[0].status, 'em_rota', 'Financeiro deve preservar status real em_rota da saída das 08:00');
+    assertEqual(finance.items[1].status, 'em_embarque', 'Financeiro deve preservar status real em_embarque da saída das 09:20');
+    var financeList = doc.elements['financeiro-content'].children[2];
+    assertEqual(
+      financeList.children[0].children[0].children[1].children[1].textContent,
+      'Em rota',
+      'Card financeiro das 08:00 deve exibir selo Em rota coerente com a Agenda'
+    );
+    assertEqual(
+      financeList.children[1].children[0].children[1].children[1].textContent,
+      'Em embarque',
+      'Card financeiro das 09:20 deve exibir selo Em embarque coerente com a Agenda'
+    );
     var financeBanner = doc.elements['financeiro-content'].children[0];
     assert(
       financeBanner.textContent.indexOf('R$ 180,00') !== -1 && financeBanner.textContent.indexOf('R$ 120,00') !== -1,
@@ -818,6 +831,31 @@
         doc.activeElement,
         doc.desktopNavButtons[1],
         'Resize com foco em chip do menu mobile deve mover foco para o item ativo da sidebar (Reservas)'
+      );
+
+      // Sentido inverso: foco na sidebar e resize para mobile (< 1024px) deve mover foco ao botão Menus
+      doc.desktopNavButtons[1].focus();
+      globalThis.innerWidth = 390;
+      for (var r2 = 0; r2 < resizeHandlers.length; r2 += 1) {
+        resizeHandlers[r2]();
+      }
+      assertEqual(
+        doc.activeElement,
+        doc.elements['mobile-nav-toggle'],
+        'Resize para < 1024px com foco na sidebar deve mover foco para o botão Menus'
+      );
+
+      // Foco no próprio botão Menus (drawer fechado) e resize para desktop (>= 1024px)
+      doc.elements['mobile-nav-toggle'].focus();
+      assertEqual(doc.activeElement, doc.elements['mobile-nav-toggle'], 'Foco deve estar no botão Menus antes do resize');
+      globalThis.innerWidth = 1024;
+      for (var r3 = 0; r3 < resizeHandlers.length; r3 += 1) {
+        resizeHandlers[r3]();
+      }
+      assertEqual(
+        doc.activeElement,
+        doc.desktopNavButtons[1],
+        'Resize para >= 1024px com foco no botão Menus deve mover foco para o item ativo da sidebar (Reservas)'
       );
     } finally {
       if (prevWidth === undefined) {

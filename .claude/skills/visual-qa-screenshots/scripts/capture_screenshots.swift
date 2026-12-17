@@ -9,6 +9,7 @@ struct CaptureSpec {
     let minHeight: CGFloat
     let fullPage: Bool
     let testKeyboardFocus: Bool
+    let testResizeFocus: Bool
     let setupJS: String?
     let expectedModule: String
     let expectedMobileNavOpen: Bool
@@ -111,6 +112,8 @@ final class VisualQACapturer: NSObject, WKNavigationDelegate {
           const activeModule = visibleModuleEl ? visibleModuleEl.getAttribute('data-module-view') : '';
           const mobileDrawer = document.getElementById('mobile-nav-drawer');
           const mobileNavOpen = Boolean(mobileDrawer && !mobileDrawer.hidden);
+          const sidebarEl = document.querySelector('.app-sidebar');
+          const sidebarWidth = sidebarEl ? Math.round(sidebarEl.getBoundingClientRect().width) : 0;
           const offendingElements = [];
           const all = document.querySelectorAll('*');
           for (let i = 0; i < all.length; i += 1) {
@@ -141,6 +144,7 @@ final class VisualQACapturer: NSObject, WKNavigationDelegate {
             departures: departures,
             activeModule: activeModule,
             mobileNavOpen: mobileNavOpen,
+            sidebarWidth: sidebarWidth,
             offendingElements: offendingElements
           };
         })();
@@ -162,6 +166,7 @@ final class VisualQACapturer: NSObject, WKNavigationDelegate {
             let departures = (dict["departures"] as? NSNumber)?.intValue ?? 0
             let activeModule = dict["activeModule"] as? String ?? ""
             let mobileNavOpen = (dict["mobileNavOpen"] as? NSNumber)?.boolValue ?? false
+            let sidebarWidth = (dict["sidebarWidth"] as? NSNumber)?.intValue ?? 0
             let offendingElements = dict["offendingElements"] as? [[String: Any]] ?? []
             let overflowX = scrollWidth > (clientWidth + 1.0) || !offendingElements.isEmpty
 
@@ -201,46 +206,56 @@ final class VisualQACapturer: NSObject, WKNavigationDelegate {
                     }
 
                     self.verifyFocusIfNeeded(spec: spec) { focusPreserved in
-                        if overflowX {
-                            fputs("ERRO: overflow horizontal detectado em \(spec.filename) (scrollWidth=\(Int(scrollWidth)) clientWidth=\(Int(clientWidth)) offending=\(offendingElements.count))\n", stderr)
-                            self.hasFailure = true
-                        }
-                        if activeModule != spec.expectedModule {
-                            fputs("ERRO: módulo ativo inesperado em \(spec.filename) (esperado=\(spec.expectedModule) obtido=\(activeModule))\n", stderr)
-                            self.hasFailure = true
-                        }
-                        if mobileNavOpen != spec.expectedMobileNavOpen {
-                            fputs("ERRO: estado inesperado de mobileNavOpen em \(spec.filename) (esperado=\(spec.expectedMobileNavOpen) obtido=\(mobileNavOpen))\n", stderr)
-                            self.hasFailure = true
-                        }
-                        if spec.testKeyboardFocus && !focusPreserved {
-                            fputs("ERRO: foco de teclado perdido ao selecionar saída em \(spec.filename)\n", stderr)
-                            self.hasFailure = true
-                        }
+                        self.verifyResizeFocusIfNeeded(spec: spec) { resizeFocusPreserved in
+                            if overflowX {
+                                fputs("ERRO: overflow horizontal detectado em \(spec.filename) (scrollWidth=\(Int(scrollWidth)) clientWidth=\(Int(clientWidth)) offending=\(offendingElements.count))\n", stderr)
+                                self.hasFailure = true
+                            }
+                            if activeModule != spec.expectedModule {
+                                fputs("ERRO: módulo ativo inesperado em \(spec.filename) (esperado=\(spec.expectedModule) obtido=\(activeModule))\n", stderr)
+                                self.hasFailure = true
+                            }
+                            if mobileNavOpen != spec.expectedMobileNavOpen {
+                                fputs("ERRO: estado inesperado de mobileNavOpen em \(spec.filename) (esperado=\(spec.expectedMobileNavOpen) obtido=\(mobileNavOpen))\n", stderr)
+                                self.hasFailure = true
+                            }
+                            if spec.testKeyboardFocus && !focusPreserved {
+                                fputs("ERRO: foco de teclado perdido ao selecionar saída em \(spec.filename)\n", stderr)
+                                self.hasFailure = true
+                            }
+                            if spec.testResizeFocus && !resizeFocusPreserved {
+                                fputs("ERRO: foco de teclado perdido ao redimensionar entre 1024px e 390px em \(spec.filename)\n", stderr)
+                                self.hasFailure = true
+                            }
 
-                        print("QA_SCREENSHOT file=\(spec.filename) module=\(activeModule) mobileNavOpen=\(mobileNavOpen) width=\(Int(spec.width)) height=\(Int(targetHeight)) clientWidth=\(Int(clientWidth)) scrollWidth=\(Int(scrollWidth)) overflowX=\(overflowX) offendingCount=\(offendingElements.count) departures=\(departures) focusPreserved=\(focusPreserved) bytes=\(savedBytes)")
+                            print("QA_SCREENSHOT file=\(spec.filename) module=\(activeModule) mobileNavOpen=\(mobileNavOpen) width=\(Int(spec.width)) height=\(Int(targetHeight)) clientWidth=\(Int(clientWidth)) scrollWidth=\(Int(scrollWidth)) sidebarWidth=\(sidebarWidth) overflowX=\(overflowX) offendingCount=\(offendingElements.count) departures=\(departures) focusPreserved=\(focusPreserved) resizeFocusPreserved=\(resizeFocusPreserved) bytes=\(savedBytes)")
 
-                        var entry: [String: Any] = [
-                            "label": spec.label,
-                            "file": spec.filename,
-                            "activeModule": activeModule,
-                            "mobileNavOpen": mobileNavOpen,
-                            "viewportWidth": Int(spec.width),
-                            "capturedHeight": Int(targetHeight),
-                            "clientWidth": Int(clientWidth),
-                            "scrollWidth": Int(scrollWidth),
-                            "overflowX": overflowX,
-                            "offendingElements": offendingElements,
-                            "departuresCount": departures,
-                            "bytes": savedBytes
-                        ]
-                        if spec.testKeyboardFocus {
-                            entry["focusPreserved"] = focusPreserved
+                            var entry: [String: Any] = [
+                                "label": spec.label,
+                                "file": spec.filename,
+                                "activeModule": activeModule,
+                                "mobileNavOpen": mobileNavOpen,
+                                "viewportWidth": Int(spec.width),
+                                "capturedHeight": Int(targetHeight),
+                                "clientWidth": Int(clientWidth),
+                                "scrollWidth": Int(scrollWidth),
+                                "sidebarWidth": sidebarWidth,
+                                "overflowX": overflowX,
+                                "offendingElements": offendingElements,
+                                "departuresCount": departures,
+                                "bytes": savedBytes
+                            ]
+                            if spec.testKeyboardFocus {
+                                entry["focusPreserved"] = focusPreserved
+                            }
+                            if spec.testResizeFocus {
+                                entry["resizeFocusPreserved"] = resizeFocusPreserved
+                            }
+                            self.reports.append(entry)
+
+                            self.currentIndex += 1
+                            self.runNext()
                         }
-                        self.reports.append(entry)
-
-                        self.currentIndex += 1
-                        self.runNext()
                     }
                 }
             }
@@ -269,6 +284,70 @@ final class VisualQACapturer: NSObject, WKNavigationDelegate {
         webView.evaluateJavaScript(focusJS) { result, _ in
             let ok = (result as? NSNumber)?.boolValue ?? false
             completion(ok)
+        }
+    }
+
+    private func verifyResizeFocusIfNeeded(spec: CaptureSpec, completion: @escaping (Bool) -> Void) {
+        guard spec.testResizeFocus else {
+            completion(true)
+            return
+        }
+
+        let focusSidebarJS = """
+        (() => {
+          const btn = document.querySelector('#sidebar-nav [data-nav-item="agenda"]');
+          if (!btn) return false;
+          btn.focus();
+          return document.activeElement === btn;
+        })();
+        """
+
+        webView.evaluateJavaScript(focusSidebarJS) { result, _ in
+            let focusedSidebar = (result as? NSNumber)?.boolValue ?? false
+            guard focusedSidebar else {
+                completion(false)
+                return
+            }
+
+            let mobileSize = NSSize(width: 390, height: 844)
+            self.window.setContentSize(mobileSize)
+            self.webView.frame = NSRect(origin: .zero, size: mobileSize)
+
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                let checkMobileFocusJS = """
+                (() => {
+                  const toggle = document.getElementById('mobile-nav-toggle');
+                  return Boolean(toggle && document.activeElement === toggle);
+                })();
+                """
+
+                self.webView.evaluateJavaScript(checkMobileFocusJS) { mobResult, _ in
+                    let toMobileOk = (mobResult as? NSNumber)?.boolValue ?? false
+                    guard toMobileOk else {
+                        completion(false)
+                        return
+                    }
+
+                    let desktopSize = NSSize(width: 1024, height: 900)
+                    self.window.setContentSize(desktopSize)
+                    self.webView.frame = NSRect(origin: .zero, size: desktopSize)
+
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                        let checkDesktopFocusJS = """
+                        (() => {
+                          const sidebar = document.getElementById('sidebar-nav');
+                          const active = document.activeElement;
+                          return Boolean(sidebar && active && sidebar.contains(active) && active.getAttribute('data-nav-item') === 'agenda');
+                        })();
+                        """
+
+                        self.webView.evaluateJavaScript(checkDesktopFocusJS) { deskResult, _ in
+                            let toDesktopOk = (deskResult as? NSNumber)?.boolValue ?? false
+                            completion(toMobileOk && toDesktopOk)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -344,6 +423,19 @@ let specs = [
         minHeight: 900,
         fullPage: true,
         testKeyboardFocus: true,
+        testResizeFocus: false,
+        setupJS: nil,
+        expectedModule: "agenda",
+        expectedMobileNavOpen: false
+    ),
+    CaptureSpec(
+        filename: "desktop-1024.png",
+        label: "desktop-1024",
+        width: 1024,
+        minHeight: 900,
+        fullPage: true,
+        testKeyboardFocus: false,
+        testResizeFocus: true,
         setupJS: nil,
         expectedModule: "agenda",
         expectedMobileNavOpen: false
@@ -355,6 +447,7 @@ let specs = [
         minHeight: 900,
         fullPage: true,
         testKeyboardFocus: false,
+        testResizeFocus: false,
         setupJS: desktopModuleClickJS("reservas"),
         expectedModule: "reservas",
         expectedMobileNavOpen: false
@@ -366,6 +459,7 @@ let specs = [
         minHeight: 900,
         fullPage: true,
         testKeyboardFocus: false,
+        testResizeFocus: false,
         setupJS: desktopModuleClickJS("clientes"),
         expectedModule: "clientes",
         expectedMobileNavOpen: false
@@ -377,6 +471,7 @@ let specs = [
         minHeight: 900,
         fullPage: true,
         testKeyboardFocus: false,
+        testResizeFocus: false,
         setupJS: desktopModuleClickJS("embarcacoes"),
         expectedModule: "embarcacoes",
         expectedMobileNavOpen: false
@@ -388,6 +483,7 @@ let specs = [
         minHeight: 900,
         fullPage: true,
         testKeyboardFocus: false,
+        testResizeFocus: false,
         setupJS: desktopModuleClickJS("financeiro"),
         expectedModule: "financeiro",
         expectedMobileNavOpen: false
@@ -399,6 +495,7 @@ let specs = [
         minHeight: 900,
         fullPage: true,
         testKeyboardFocus: false,
+        testResizeFocus: false,
         setupJS: desktopModuleClickJS("configuracoes"),
         expectedModule: "configuracoes",
         expectedMobileNavOpen: false
@@ -410,6 +507,7 @@ let specs = [
         minHeight: 844,
         fullPage: true,
         testKeyboardFocus: false,
+        testResizeFocus: false,
         setupJS: nil,
         expectedModule: "agenda",
         expectedMobileNavOpen: false
@@ -421,6 +519,7 @@ let specs = [
         minHeight: 844,
         fullPage: true,
         testKeyboardFocus: false,
+        testResizeFocus: false,
         setupJS: openMobileNavJS,
         expectedModule: "agenda",
         expectedMobileNavOpen: true
@@ -432,6 +531,7 @@ let specs = [
         minHeight: 844,
         fullPage: true,
         testKeyboardFocus: false,
+        testResizeFocus: false,
         setupJS: mobileModuleClickJS("reservas"),
         expectedModule: "reservas",
         expectedMobileNavOpen: false
@@ -443,6 +543,7 @@ let specs = [
         minHeight: 844,
         fullPage: true,
         testKeyboardFocus: false,
+        testResizeFocus: false,
         setupJS: mobileModuleClickJS("clientes"),
         expectedModule: "clientes",
         expectedMobileNavOpen: false
@@ -454,6 +555,7 @@ let specs = [
         minHeight: 844,
         fullPage: true,
         testKeyboardFocus: false,
+        testResizeFocus: false,
         setupJS: mobileModuleClickJS("embarcacoes"),
         expectedModule: "embarcacoes",
         expectedMobileNavOpen: false
@@ -465,6 +567,7 @@ let specs = [
         minHeight: 844,
         fullPage: true,
         testKeyboardFocus: false,
+        testResizeFocus: false,
         setupJS: mobileModuleClickJS("financeiro"),
         expectedModule: "financeiro",
         expectedMobileNavOpen: false
@@ -476,6 +579,7 @@ let specs = [
         minHeight: 844,
         fullPage: true,
         testKeyboardFocus: false,
+        testResizeFocus: false,
         setupJS: mobileModuleClickJS("configuracoes"),
         expectedModule: "configuracoes",
         expectedMobileNavOpen: false
